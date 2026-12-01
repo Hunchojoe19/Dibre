@@ -2,6 +2,7 @@ import type { Auth } from "./auth"
 
 export type Bindings = {
   DB: D1Database
+  MEDIA: R2Bucket
   NODE_ENV: string
   BETTER_AUTH_URL: string
   BETTER_AUTH_SECRET: string
