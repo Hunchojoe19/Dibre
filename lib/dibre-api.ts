@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { apiUrl } from "./auth-client"
+import { API_MISSING_MESSAGE, apiConfigured, apiUrl, REQUEST_TIMEOUT_MS } from "./auth-client"
 import { useAuthStore } from "./auth-store"
 
 export type MatchStatus = "open" | "pending" | "scheduled" | "live" | "completed" | "disputed" | "declined" | "cancelled"
@@ -73,7 +73,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
   let res: Response
   try {
+    if (!apiConfigured()) throw new Error("not-configured")
     res = await fetch(`${apiUrl()}${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ...init,
       credentials: "include",
       headers: {
@@ -82,12 +84,20 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
         ...init?.headers,
       },
     })
-  } catch {
-    throw new ApiError(`Can't reach the Dibre API at ${apiUrl()}`, 0, true)
+  } catch (e) {
+    throw networkError(e)
   }
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(body.error || `Request failed (${res.status})`, res.status)
   return body as T
+}
+
+/** Turn a failed fetch (not configured, timed out, offline) into a readable ApiError. */
+function networkError(e: unknown) {
+  if (!apiConfigured()) return new ApiError(API_MISSING_MESSAGE, 0, true)
+  if (e instanceof DOMException && (e.name === "TimeoutError" || e.name === "AbortError"))
+    return new ApiError(`The Dibre API at ${apiUrl()} didn't respond in time`, 0, true)
+  return new ApiError(`Can't reach the Dibre API at ${apiUrl()}`, 0, true)
 }
 
 /** Tiny data hook: { data, error, loading, reload }. */
@@ -252,14 +262,16 @@ export async function uploadFile<T>(path: string, file: Blob, filename = "upload
   form.append("file", file, filename)
   let res: Response
   try {
+    if (!apiConfigured()) throw new Error("not-configured")
     res = await fetch(`${apiUrl()}${path}`, {
+      signal: AbortSignal.timeout(60_000),
       method: "POST",
       body: form,
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     })
-  } catch {
-    throw new ApiError(`Can't reach the Dibre API at ${apiUrl()}`, 0, true)
+  } catch (e) {
+    throw networkError(e)
   }
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(body.error || `Upload failed (${res.status})`, res.status)
