@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowLeft, CalendarDays, Loader2, MapPin, Shuffle, Trophy, UserPlus, Users } from "lucide-react"
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock, Loader2, MapPin, Plus, Shuffle, Trophy, UserPlus, Users } from "lucide-react"
 import { toast } from "sonner"
 import { AppPage } from "@/components/app/app-page"
 import { Field, fieldClass, Panel, PrimaryButton } from "@/components/app/page-header"
@@ -13,12 +13,13 @@ import { ApiProblem } from "@/components/match/api-down"
 import { MatchCard } from "@/components/match/match-card"
 import { TeamCrest } from "@/components/match/team-crest"
 import { dateRange, StandingsTable, TournamentStatus } from "@/components/tournament/parts"
-import { MANAGER_ROLES, post, type TeamSummary, type TournamentDetail, useApi, useMyTeams } from "@/lib/dibre-api"
+import { JoinDialog, spotBlocker, TournamentSpots } from "@/components/tournament/spots"
+import { post, type TeamSummary, type TournamentDetail, useApi, useMyTeams, useSignedIn } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 
 function OrganizerTools({ t, onChanged }: { t: TournamentDetail; onChanged: () => void }) {
   const all = useApi<{ data: TeamSummary[] }>("/teams?limit=50")
-  const inIds = new Set(t.teams.map((x) => x.id))
+  const inIds = new Set([...t.teams, ...t.applications].map((x) => x.id))
   const options = (all.data?.data ?? []).filter((x) => !inIds.has(x.id))
   const [teamId, setTeamId] = useState("")
   const [venue, setVenue] = useState(t.location ?? "")
@@ -38,7 +39,17 @@ function OrganizerTools({ t, onChanged }: { t: TournamentDetail; onChanged: () =
   }
 
   return (
-    <Panel title="Organiser tools" className="border-lime/40">
+    <Panel
+      title="Organiser tools"
+      className="border-lime/40"
+      action={
+        t.applications.length > 0 ? (
+          <span className="rounded-full bg-amber-400/20 px-3 py-1 text-xs font-bold text-amber-600">
+            {t.applications.length} application{t.applications.length > 1 ? "s" : ""} to review in Teams
+          </span>
+        ) : undefined
+      }
+    >
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-3">
           <Field label="Add a team">
@@ -76,32 +87,27 @@ export default function TournamentPage() {
   const { id } = useParams<{ id: string }>()
   const { data, error, loading, reload } = useApi<{ data: TournamentDetail }>(`/tournaments/${id}`)
   const mine = useMyTeams()
+  const { signedIn } = useSignedIn()
   const t = data?.data
   const [tab, setTab] = useState<"table" | "fixtures" | "teams">("table")
-  const [joining, setJoining] = useState(false)
+  const [tabChosen, setTabChosen] = useState(false)
+  const [applyOpen, setApplyOpen] = useState(false)
   const accent = t?.accentColor ?? "#C6F432"
 
-  const joinable = t ? mine.teams.filter((x) => MANAGER_ROLES.includes(x.myRole) && !t.teams.some((y) => y.id === x.id)) : []
+  // While registration is open, start on the teams/spots tab
+  useEffect(() => {
+    if (t && !tabChosen && t.status === "registration") setTab("teams")
+  }, [t, tabChosen])
+
   const upcoming = t?.matches.filter((m) => ["live", "scheduled", "pending"].includes(m.status)) ?? []
   const results = (t?.matches.filter((m) => ["completed", "disputed"].includes(m.status)) ?? []).reverse()
-
-  async function join(teamId: string) {
-    setJoining(true)
-    try {
-      await post(`/tournaments/${id}/teams`, { teamId })
-      toast.success("You're in!")
-      reload()
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't join")
-    } finally {
-      setJoining(false)
-    }
-  }
+  const blocker = t ? spotBlocker(t, mine.teams, signedIn) : null
+  const myEntryTeam = t?.myEntry ? [...t.teams, ...t.applications].find((x) => x.id === t.myEntry!.teamId) : undefined
 
   const tabs = [
     { id: "table" as const, label: t?.type === "knockout" ? "Bracket" : "Table" },
     { id: "fixtures" as const, label: `Fixtures & results` },
-    { id: "teams" as const, label: `Teams${t ? ` · ${t.teams.length}` : ""}` },
+    { id: "teams" as const, label: `Teams${t ? ` · ${t.teams.length}/${t.maxTeams}` : ""}`, badge: t?.applications.length || 0 },
   ]
 
   return (
@@ -139,21 +145,30 @@ export default function TournamentPage() {
                     </span>
                   ))}
               </div>
-              {t.status === "registration" && joinable.length > 0 && (
-                <div className="mt-6 flex flex-wrap items-center gap-2">
-                  <span className="text-sm text-white/60">Enter your team:</span>
-                  {joinable.map((x) => (
-                    <button
-                      key={x.id}
-                      disabled={joining}
-                      onClick={() => join(x.id)}
-                      className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-4 text-sm font-semibold transition-colors hover:bg-white/20"
-                    >
-                      <TeamCrest team={x} className="h-7 w-7" /> {x.name}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {t.myEntry?.status === "approved" && myEntryTeam && (
+                  <span className="inline-flex items-center gap-2 rounded-full bg-lime px-4 py-2 text-sm font-bold text-pitch-night">
+                    <CheckCircle2 className="h-4 w-4" /> {myEntryTeam.name} is in
+                  </span>
+                )}
+                {t.myEntry?.status === "pending" && myEntryTeam && (
+                  <span className="inline-flex items-center gap-2 rounded-full bg-amber-400/20 px-4 py-2 text-sm font-semibold text-amber-300 ring-1 ring-amber-400/40">
+                    <Clock className="h-4 w-4" /> {myEntryTeam.name}&apos;s application is pending
+                  </span>
+                )}
+                {!blocker && (t.status === "registration" || t.isOrganizer) && t.spotsLeft > 0 && (
+                  <button
+                    onClick={() => setApplyOpen(true)}
+                    className="group inline-flex h-12 items-center gap-2 rounded-2xl px-5 font-bold text-pitch-night transition-transform hover:scale-[1.03]"
+                    style={{ background: accent }}
+                  >
+                    <Plus className="h-5 w-5 transition-transform group-hover:rotate-90" />
+                    {t.isOrganizer ? "Add a team" : "Apply to join"}
+                    <span className="rounded-lg bg-pitch-night/15 px-2 py-0.5 text-xs">{t.spotsLeft} spots left</span>
+                  </button>
+                )}
+                {t.status === "registration" && t.spotsLeft === 0 && !t.myEntry && <span className="text-sm text-white/60">All spots are taken.</span>}
+              </div>
             </motion.div>
           )}
         </div>
@@ -167,16 +182,32 @@ export default function TournamentPage() {
               {tabs.map((x) => (
                 <button
                   key={x.id}
-                  onClick={() => setTab(x.id)}
+                  onClick={() => (setTab(x.id), setTabChosen(true))}
                   className={cn("relative shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold", tab === x.id ? "text-white" : "text-muted-foreground hover:text-foreground")}
                 >
                   {tab === x.id && <motion.span layoutId="tdetail-tab" className="absolute inset-0 rounded-xl bg-pitch-night" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
-                  <span className="relative">{x.label}</span>
+                  <span className="relative flex items-center gap-2">
+                    {x.label}
+                    {"badge" in x && !!x.badge && (
+                      <span className="rounded-md bg-amber-400 px-1.5 text-[11px] font-bold text-pitch-night">{x.badge} pending</span>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
 
             {t.isOrganizer && <OrganizerTools t={t} onChanged={reload} />}
+            {applyOpen && (
+              <JoinDialog
+                t={t}
+                myTeams={mine.teams}
+                signedIn={signedIn}
+                onChanged={() => (reload(), mine.reload())}
+                spot={t.teams.length + t.applications.length + 1}
+                open
+                onOpenChange={(o) => !o && setApplyOpen(false)}
+              />
+            )}
 
             <AnimatePresence mode="wait">
               <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }}>
@@ -223,25 +254,7 @@ export default function TournamentPage() {
                 )}
 
                 {tab === "teams" && (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {t.teams.map((x, i) => (
-                      <motion.div key={x.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.05 }}>
-                        <Link href={`/teams/${x.id}`} className="group flex flex-col items-center gap-3 rounded-3xl border bg-card p-6 text-center shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl">
-                          <TeamCrest team={x} className="h-16 w-16 transition-transform duration-500 group-hover:scale-110" />
-                          <p className="font-semibold">{x.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {x.wins}W · {x.draws}D · {x.losses}L
-                          </p>
-                        </Link>
-                      </motion.div>
-                    ))}
-                    {Array.from({ length: Math.max(0, t.maxTeams - t.teams.length) }).map((_, i) => (
-                      <div key={`e${i}`} className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-dashed p-6 text-sm text-muted-foreground">
-                        <div className="h-16 w-16 rounded-2xl border-2 border-dashed" />
-                        Open spot
-                      </div>
-                    ))}
-                  </div>
+                  <TournamentSpots t={t} myTeams={mine.teams} signedIn={signedIn} onChanged={() => (reload(), mine.reload())} />
                 )}
               </motion.div>
             </AnimatePresence>
