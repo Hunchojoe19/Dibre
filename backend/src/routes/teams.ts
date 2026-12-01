@@ -175,6 +175,7 @@ const playerInput = z.object({
   jerseyNumber: z.number().int().min(0).max(99).nullable().optional(),
   photoUrl: z.string().url().optional(),
   isCaptain: z.boolean().optional(),
+  isViceCaptain: z.boolean().optional(),
   userId: z.string().optional(),
 })
 
@@ -197,9 +198,23 @@ teams.post("/:id/players", requireUser, zValidator("json", playerInput), async (
   }
   const id = newId()
   if (input.isCaptain) {
+    const prevCaptain = await db.query.player.findFirst({
+      where: and(eq(player.teamId, teamId), eq(player.isCaptain, true)),
+    })
+    const insert = db.insert(player).values({ id, teamId, ...input, isCaptain: true, isViceCaptain: false })
+    if (prevCaptain) {
+      await db.batch([
+        db.update(player).set({ isCaptain: false, isViceCaptain: false }).where(eq(player.teamId, teamId)),
+        db.update(player).set({ isViceCaptain: true, updatedAt: new Date() }).where(eq(player.id, prevCaptain.id)),
+        insert,
+      ])
+    } else {
+      await insert
+    }
+  } else if (input.isViceCaptain) {
     await db.batch([
-      db.update(player).set({ isCaptain: false }).where(eq(player.teamId, teamId)),
-      db.insert(player).values({ id, teamId, ...input }),
+      db.update(player).set({ isViceCaptain: false }).where(eq(player.teamId, teamId)),
+      db.insert(player).values({ id, teamId, ...input, isCaptain: false, isViceCaptain: true }),
     ])
   } else {
     await db.insert(player).values({ id, teamId, ...input })
@@ -220,13 +235,39 @@ teams.patch("/:id/players/:playerId", requireUser, zValidator("json", playerInpu
     })
     if (taken && taken.id !== playerId) throw conflict(`#${input.jerseyNumber} is already worn by ${taken.name}`)
   }
-  const update = db
-    .update(player)
-    .set({ ...input, updatedAt: new Date() })
-    .where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
-  // Only one captain per team: handing over the armband removes it from everyone else.
-  if (input.isCaptain) await db.batch([db.update(player).set({ isCaptain: false }).where(eq(player.teamId, teamId)), update])
-  else await update
+  const now = new Date()
+  if (input.isCaptain && !current.isCaptain) {
+    // Only one captain per team: handing over the armband moves the previous captain to vice captain.
+    const prevCaptain = await db.query.player.findFirst({
+      where: and(eq(player.teamId, teamId), eq(player.isCaptain, true)),
+    })
+    const update = db
+      .update(player)
+      .set({ ...input, isCaptain: true, isViceCaptain: false, updatedAt: now })
+      .where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
+    if (prevCaptain && prevCaptain.id !== playerId) {
+      await db.batch([
+        db.update(player).set({ isCaptain: false, isViceCaptain: false }).where(eq(player.teamId, teamId)),
+        db.update(player).set({ isViceCaptain: true, updatedAt: now }).where(eq(player.id, prevCaptain.id)),
+        update,
+      ])
+    } else {
+      await update
+    }
+  } else if (input.isViceCaptain && !current.isViceCaptain) {
+    // Only one vice captain per team.
+    const update = db
+      .update(player)
+      .set({ ...input, isCaptain: false, isViceCaptain: true, updatedAt: now })
+      .where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
+    await db.batch([db.update(player).set({ isViceCaptain: false }).where(eq(player.teamId, teamId)), update])
+  } else {
+    const patchData = input.isCaptain ? { ...input, isViceCaptain: false, updatedAt: now } : { ...input, updatedAt: now }
+    await db
+      .update(player)
+      .set(patchData)
+      .where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
+  }
   const updated = await db.query.player.findFirst({ where: eq(player.id, playerId) })
   if (!updated) throw notFound("Player")
   return c.json({ data: updated })
