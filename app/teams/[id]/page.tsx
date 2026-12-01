@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowLeft, Crown, Loader2, Swords, Trash2, UserPlus } from "lucide-react"
+import { ArrowLeft, Crown, Loader2, Pencil, Swords, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { AppPage } from "@/components/app/app-page"
 import { Field, fieldClass, Panel, PrimaryButton } from "@/components/app/page-header"
@@ -12,10 +12,11 @@ import { ApiProblem } from "@/components/match/api-down"
 import { MatchCard } from "@/components/match/match-card"
 import { TeamCrest, teamColor } from "@/components/match/team-crest"
 import { PitchLines } from "@/components/landing/pitch-lines"
+import { EditPlayerDialog } from "@/components/team/player-dialog"
 import {
   type ApiMatch,
-  del,
   MANAGER_ROLES,
+  patch,
   type Player,
   POSITION_LABEL,
   POSITIONS,
@@ -90,13 +91,16 @@ export default function TeamPage() {
   const canManage = !!myRole && MANAGER_ROLES.includes(myRole)
   const canChallenge = !canManage && mine.teams.some((x) => x.id !== id && MANAGER_ROLES.includes(x.myRole))
 
-  async function remove(p: Player) {
+  const [editing, setEditing] = useState<Player | null>(null)
+  const captain = t?.players.find((p) => p.isCaptain)
+
+  async function makeCaptain(p: Player) {
     try {
-      await del(`/teams/${id}/players/${p.id}`)
-      toast.success(`${p.name} removed`)
+      await patch(`/teams/${id}/players/${p.id}`, { isCaptain: true })
+      toast.success(`${p.name} is now captain`)
       team.reload()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't remove player")
+      toast.error(e instanceof Error ? e.message : "Couldn't update captain")
     }
   }
 
@@ -163,7 +167,24 @@ export default function TeamPage() {
                   <AddPlayer teamId={t.id} onAdded={team.reload} />
                 </Panel>
               )}
-              <Panel title={`Squad · ${t.players.length}`}>
+              <Panel
+                title={`Squad · ${t.players.length}`}
+                action={canManage && t.players.length > 0 ? <span className="text-xs text-muted-foreground">Tap a player to edit</span> : undefined}
+              >
+                {captain && (
+                  <div className="mb-5 flex items-center gap-3 rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/15 to-transparent p-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-pitch-night">
+                      <Crown className="h-5 w-5" />
+                    </span>
+                    <span className="flex-1">
+                      <span className="block text-[11px] font-bold uppercase tracking-widest text-amber-600">Captain</span>
+                      <span className="font-semibold">
+                        {captain.name}
+                        {captain.jerseyNumber != null && <span className="text-muted-foreground"> · #{captain.jerseyNumber}</span>}
+                      </span>
+                    </span>
+                  </div>
+                )}
                 {t.players.length === 0 && <p className="text-sm text-muted-foreground">No players yet{canManage ? " — add your first above." : "."}</p>}
                 <div className="space-y-5">
                   {GROUPS.map((g) => {
@@ -172,7 +193,7 @@ export default function TeamPage() {
                     return (
                       <div key={g}>
                         <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{g}</p>
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid gap-2">
                           <AnimatePresence>
                             {list.map((p) => (
                               <motion.div
@@ -181,23 +202,43 @@ export default function TeamPage() {
                                 initial={{ opacity: 0, scale: 0.95 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 exit={{ opacity: 0, scale: 0.9 }}
-                                className="group flex items-center gap-3 rounded-2xl border p-3 transition-colors hover:bg-muted/60"
+                                role={canManage ? "button" : undefined}
+                                tabIndex={canManage ? 0 : undefined}
+                                onClick={() => canManage && setEditing(p)}
+                                onKeyDown={(e) => canManage && e.key === "Enter" && setEditing(p)}
+                                className={cn(
+                                  "group relative flex items-center gap-3 rounded-2xl border p-3 transition-all",
+                                  canManage && "cursor-pointer hover:-translate-y-0.5 hover:border-lime hover:shadow-md",
+                                  p.isCaptain && "border-amber-400/60 bg-amber-400/[0.06]",
+                                )}
                               >
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-extrabold text-white" style={{ background: teamColor(t) }}>
+                                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-extrabold text-white" style={{ background: teamColor(t) }}>
                                   {p.jerseyNumber ?? "–"}
+                                  {p.isCaptain && (
+                                    <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-[10px] font-black text-pitch-night ring-2 ring-card">C</span>
+                                  )}
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                  <span className="flex items-center gap-1.5 truncate font-semibold">
-                                    {p.name}
-                                    {p.isCaptain && <Crown className="h-3.5 w-3.5 text-amber-500" />}
-                                  </span>
+                                  <span className="block truncate font-semibold">{p.name}</span>
                                   <span className="text-xs text-muted-foreground">{POSITION_LABEL[p.position]}</span>
                                 </span>
                                 <span className="rounded-md bg-pitch-night px-2 py-0.5 text-[10px] font-bold text-white">{p.position}</span>
                                 {canManage && (
-                                  <button onClick={() => remove(p)} className="rounded-lg p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100" aria-label={`Remove ${p.name}`}>
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
+                                  <span className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100">
+                                    {!p.isCaptain && (
+                                      <button
+                                        onClick={(e) => (e.stopPropagation(), makeCaptain(p))}
+                                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-amber-400/15 hover:text-amber-600"
+                                        title="Make captain"
+                                        aria-label={`Make ${p.name} captain`}
+                                      >
+                                        <Crown className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    <span className="rounded-lg p-1.5 text-muted-foreground" aria-hidden>
+                                      <Pencil className="h-4 w-4" />
+                                    </span>
+                                  </span>
                                 )}
                               </motion.div>
                             ))}
@@ -243,6 +284,16 @@ export default function TeamPage() {
           </div>
         )}
       </main>
+      {t && (
+        <EditPlayerDialog
+          teamId={t.id}
+          player={editing}
+          color={teamColor(t)}
+          currentCaptain={captain}
+          onClose={() => setEditing(null)}
+          onSaved={team.reload}
+        />
+      )}
     </AppPage>
   )
 }
