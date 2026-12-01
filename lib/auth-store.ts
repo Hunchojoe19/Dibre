@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { TokenManager } from "./axios"
-import { authClient } from "./auth-client"
+import { API_MISSING_MESSAGE, apiConfigured, authClient } from "./auth-client"
 import type { User, AuthStore } from "@/types"
 
 type BetterAuthUser = { id: string; email: string; name: string; role?: string | null; image?: string | null; createdAt?: Date | string; updatedAt?: Date | string }
@@ -15,8 +15,14 @@ const toUser = (u: BetterAuthUser): User => ({
   createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : undefined,
 })
 
-const errorMessage = (err: { message?: string; code?: string } | null | undefined, fallback: string) =>
-  err?.message || fallback
+const errorMessage = (err: { message?: string; code?: string; status?: number } | null | undefined, fallback: string) => {
+  if (!apiConfigured()) return API_MISSING_MESSAGE
+  // network failure / timeout come back with no HTTP status
+  if (err && !err.status && !err.code) return "Can't reach Dibre right now. Please try again."
+  return err?.message || fallback
+}
+
+const NETWORK_ERROR = () => (apiConfigured() ? "Can't reach Dibre right now — the server didn't respond. Please try again." : API_MISSING_MESSAGE)
 
 export const useAuthStore = create<AuthStore>()(
   persist(
@@ -40,29 +46,41 @@ export const useAuthStore = create<AuthStore>()(
         error: null,
 
         login: async (email, password) => {
+          if (!apiConfigured()) {
+            fail(API_MISSING_MESSAGE)
+            return false
+          }
           set({ isLoading: true, error: null })
           try {
             const { data, error } = await authClient.signIn.email({ email, password })
             if (error || !data) return fail(errorMessage(error, "Invalid email or password"))
             return finish(toUser(data.user as BetterAuthUser), data.token)
           } catch {
-            return fail("Can't reach Dibre right now. Please try again.")
+            return fail(NETWORK_ERROR())
           }
         },
 
         register: async (email, password, name) => {
+          if (!apiConfigured()) {
+            fail(API_MISSING_MESSAGE)
+            return false
+          }
           set({ isLoading: true, error: null })
           try {
             const { data, error } = await authClient.signUp.email({ email, password, name })
             if (error || !data) return fail(errorMessage(error, "Couldn't create your account"))
             return finish(toUser(data.user as BetterAuthUser), data.token ?? "")
           } catch {
-            return fail("Can't reach Dibre right now. Please try again.")
+            return fail(NETWORK_ERROR())
           }
         },
 
         // Redirects the browser to Google; we come back on /auth/callback.
         loginWithGoogle: async (redirectTo = "/dashboard") => {
+          if (!apiConfigured()) {
+            fail(API_MISSING_MESSAGE)
+            return
+          }
           set({ isLoading: true, error: null })
           const origin = window.location.origin
           try {
@@ -79,7 +97,7 @@ export const useAuthStore = create<AuthStore>()(
               else fail(errorMessage(error, "Google sign-in isn't available right now"))
             }
           } catch {
-            fail("Can't reach Dibre right now. Please try again.")
+            fail(NETWORK_ERROR())
           }
         },
 
