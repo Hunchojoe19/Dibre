@@ -9,7 +9,8 @@ import { toast } from "sonner"
 import { AppPage } from "@/components/app/app-page"
 import { Field, fieldClass, PageHeader, Panel, PrimaryButton } from "@/components/app/page-header"
 import { TeamCrest } from "@/components/match/team-crest"
-import { post, type TeamSummary, useSignedIn } from "@/lib/dibre-api"
+import { post, type TeamSummary, uploadTeamLogo, useSignedIn } from "@/lib/dibre-api"
+import { LogoDropzone } from "@/components/team/logo-upload"
 import { cn } from "@/lib/utils"
 
 const COLORS = ["#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#3B82F6", "#06B6D4", "#10B981", "#84CC16", "#0F172A", "#78716C"]
@@ -22,8 +23,9 @@ export default function CreateTeamPage() {
   const [city, setCity] = useState("")
   const [color, setColor] = useState(COLORS[0])
   const [busy, setBusy] = useState(false)
+  const [logo, setLogo] = useState<{ blob: Blob; url: string } | null>(null)
 
-  const preview = { name: name || "Your Team", shortName: shortName || null, primaryColor: color }
+  const preview = { name: name || "Your Team", shortName: shortName || null, primaryColor: color, logoUrl: logo?.url ?? null }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -35,6 +37,13 @@ export default function CreateTeamPage() {
         city: city || undefined,
         primaryColor: color,
       })
+      if (logo) {
+        try {
+          await uploadTeamLogo(res.data.id, logo.blob)
+        } catch (err) {
+          toast.warning(`Team created, but the logo didn't upload: ${err instanceof Error ? err.message : "unknown error"}. You can add it from the team page.`)
+        }
+      }
       toast.success(`${res.data.name} created — now add your players`)
       router.push(`/teams/${res.data.id}`)
     } catch (err) {
@@ -69,8 +78,10 @@ export default function CreateTeamPage() {
                     <input className={fieldClass} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Lekki" />
                   </Field>
                 </div>
+                <LogoDropzone value={logo} onChange={setLogo} />
                 <div>
                   <span className="text-sm font-semibold">Team colour</span>
+                  {logo && <span className="ml-2 text-xs text-muted-foreground">Used for cards, highlights and shirt numbers</span>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {COLORS.map((c) => (
                       <button
