@@ -1,118 +1,127 @@
 # Deploying Dibre
 
-| Part | Where | URL (placeholders — swap in your domain) |
+| Part | Where | URL (placeholders — swap in your own) |
 |---|---|---|
-| Website (Next.js, repo root) | **Vercel** | `https://dibre.app` |
-| API (`backend/`, Hono + Better Auth) | **Cloudflare Workers** + D1 database + R2 file storage | `https://api.dibre.app` |
+| Website (Next.js, repo root) | **Vercel** | `https://dibre.app` (or `your-app.vercel.app`) |
+| API (`backend/`, Hono) | **Cloudflare Workers** + D1 database + R2 file storage | `https://api.dibre.app` (or `dibre-api.<you>.workers.dev`) |
+| Sign-in (Google + email) | **Firebase Authentication** (free Spark plan) | — |
 
-> **Use one parent domain for both** (`dibre.app` + `api.dibre.app`). Google sign-in and the
-> session cookie only work when the website and API are on the same site. On `*.vercel.app`
-> preview URLs, email sign-in works but Google sign-in won't.
->
-> Every place the placeholder appears: `backend/wrangler.jsonc` (staging + production `vars`,
-> `COOKIE_DOMAIN`, `routes`), the Vercel env var below, and the Google OAuth client.
+Sign-in happens in the browser with Firebase. Every API request carries the user's Firebase ID token
+(`Authorization: Bearer …`), which the API verifies against your Firebase project. There are no
+cookies to share, so **the website and API can live on different domains** — `*.vercel.app` +
+`*.workers.dev` works fine.
 
 ---
 
-## 1. API → Cloudflare (same account as sportsdey is fine)
+## 1. Firebase (sign-in)
 
-Run these from `backend/` on your machine:
+1. [console.firebase.google.com](https://console.firebase.google.com) → **Add project** → `dibre`
+   (Google Analytics is optional). You can attach it to the same Google Cloud billing account as
+   sportsdey, but the free Spark plan is enough for Authentication.
+2. **Build → Authentication → Get started → Sign-in method**: enable **Google** (pick a support email)
+   and **Email/Password**.
+3. **Authentication → Settings → Authorised domains**: add `localhost` (there by default), your Vercel
+   domain (e.g. `dibre.vercel.app`) and your own domain (`dibre.app`) when you have it.
+4. **Project settings (⚙) → General → Your apps → Web app (`</>`)** → register "Dibre web". Copy the
+   `firebaseConfig` values — `apiKey`, `authDomain`, `projectId`, `appId`. They are public by design.
+5. (Optional) **Authentication → Templates**: set the app name to *Dibre* for password-reset emails.
+   **Project settings → General → Public-facing name**: *Dibre* (shown on the Google account chooser).
+
+### Local development
+
+Website — create `.env.local` in the repo root:
+
+```
+NEXT_PUBLIC_API_URL=http://localhost:8787
+NEXT_PUBLIC_FIREBASE_API_KEY=…
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project
+NEXT_PUBLIC_FIREBASE_APP_ID=…
+```
+
+API — `backend/.dev.vars`:
+
+```
+FIREBASE_PROJECT_ID=your-project
+```
+
+Restart both dev servers after changing these.
+
+**Demo accounts:** `npm run setup` (in `backend/`) seeds teams owned by `demo@dibre.local` and
+`rival@dibre.local`. To sign in as them, add both in Firebase (**Authentication → Users → Add user**,
+password `password123`). The first sign-in links each to its demo teams.
+
+**Offline alternative — Firebase Auth emulator:** run
+`npx firebase-tools emulators:start --only auth --project demo-dibre`, then use
+`NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-dibre` + `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`
+(website) and `FIREBASE_PROJECT_ID=demo-dibre` + `FIREBASE_AUTH_EMULATOR=1` (API, local only).
+
+---
+
+## 2. API → Cloudflare
+
+From `backend/`:
 
 ```bash
 npm install
-npx wrangler login                               # opens the browser
+npx wrangler login
 
-npx wrangler d1 create dibre-db                  # copy the database_id it prints…
-#   …into wrangler.jsonc → env.production.d1_databases[0].database_id
-npx wrangler r2 bucket create dibre-media        # team logos
-
-# Secrets (never put these in wrangler.jsonc)
-npx wrangler secret put BETTER_AUTH_SECRET   --env production   # paste: openssl rand -base64 32
-npx wrangler secret put GOOGLE_CLIENT_ID     --env production   # from step 3
-npx wrangler secret put GOOGLE_CLIENT_SECRET --env production
-
-npm run db:migrate:prod                          # create the tables
-npm run deploy                                   # → https://dibre-api.<your-subdomain>.workers.dev
+npx wrangler d1 create dibre-db             # paste the database_id into wrangler.jsonc → env.production
+npx wrangler r2 bucket create dibre-media   # team logos
 ```
 
-Check it: open `https://…workers.dev/health` → `{"ok":true}`.
+In `wrangler.jsonc` → `env.production.vars`:
+- `FIREBASE_PROJECT_ID` → your Firebase project ID
+- `FRONTEND_URL` / `CORS_ORIGIN` → your website URL(s), e.g.
+  `"CORS_ORIGIN": "https://dibre.vercel.app,https://dibre.app,https://dibre-*-hunchojoe19.vercel.app"`
+  (the `*` entry lets Vercel preview deployments call the API)
 
-**Custom domain:** add your domain to Cloudflare (Websites → Add a site), then in
-`wrangler.jsonc` uncomment the production `"routes"` line (`api.yourdomain`) and run `npm run deploy` again.
+Then:
 
-> No domain yet? Set production `BETTER_AUTH_URL` to the `workers.dev` URL and `COOKIE_DOMAIN` to `""`
-> (remove it) until you have one. Email sign-in will work; Google needs the real domain.
+```bash
+npm run db:migrate:prod     # create the tables
+npm run deploy              # prints https://dibre-api.<your-subdomain>.workers.dev
+```
 
-**Auto-deploy (optional):** `.github/workflows/deploy-api.yml` runs migrations and deploys whenever
-`backend/` changes on `main`. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub
-repository secrets (Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template, plus
-D1 and R2 edit permissions).
+Check: `https://…workers.dev/health` → `{"ok":true}`.
+
+**Custom domain (optional):** once your domain is on Cloudflare, uncomment the production `"routes"`
+line in `wrangler.jsonc` (`api.yourdomain`) and deploy again.
+
+**Demo data on the live site (optional):** `npm run db:seed:prod`, then add the two demo users in
+Firebase as above. Remove the demo data before real users arrive.
+
+**Auto-deploy (optional):** `.github/workflows/deploy-api.yml` migrates and deploys whenever `backend/`
+changes on `main`. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub repository secrets.
 
 Staging works the same with `--env staging` (`dibre-staging-db`, `dibre-media-staging`, `npm run deploy:staging`).
 
-**Demo accounts on the live site (optional):** `demo@dibre.local` / `rival@dibre.local` only exist
-in your local database. To try them on the deployed site, load the demo data into the live database:
-
-```bash
-npm run db:seed:prod      # or db:seed:staging — adds demo teams, players, matches, tournaments + the two logins
-```
-
-The demo data is for testing: remove it before real users arrive (re-running the seed resets it; the
-login password is `password123`, so don't leave these accounts on a public production site).
-
 ---
 
-## 2. Website → Vercel
+## 3. Website → Vercel
 
-1. vercel.com → **Add New → Project** → import `Hunchojoe19/Dibre`.
-2. Framework: **Next.js** (auto-detected). Root directory: **`./`** (leave the default — `backend/` is ignored by the build).
-3. **Environment variables** (Production + Preview):
-   - `NEXT_PUBLIC_API_URL` = `https://api.dibre.app` (or the `workers.dev` URL for now)
-4. Deploy. Then **Settings → Domains** → add `dibre.app` (and `www.dibre.app`).
-   If the domain's DNS is on Cloudflare, add the records Vercel shows you there and set them to
-   **DNS only** (grey cloud), not proxied.
+1. vercel.com → **Add New → Project** → import `Hunchojoe19/Dibre`. Framework: **Next.js**; root directory `./`.
+2. **Settings → Environment Variables** (Production and Preview):
 
-Every push to `main` redeploys the website; pull requests get preview URLs.
+   | Name | Value |
+   |---|---|
+   | `NEXT_PUBLIC_API_URL` | your API URL from step 2 |
+   | `NEXT_PUBLIC_FIREBASE_API_KEY` | from Firebase |
+   | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `your-project.firebaseapp.com` |
+   | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | `your-project` |
+   | `NEXT_PUBLIC_FIREBASE_APP_ID` | from Firebase |
 
-**Preview URLs talking to the API:** add a wildcard to production `CORS_ORIGIN` in `wrangler.jsonc`,
-e.g. `"https://dibre.app,https://www.dibre.app,https://dibre-*-hunchojoe19.vercel.app"`, and redeploy the API.
-
----
-
-## 3. Google sign-in
-
-Use the **same Google Cloud billing account as sportsdey, but a new project** — Dibre gets its own
-consent screen (name + logo) and its own users.
-
-1. console.cloud.google.com → project picker → **New project** → `dibre`.
-   (Billing → link the existing billing account if prompted. Google sign-in itself is free.)
-2. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding):
-   app name **Dibre**, support email, logo (`public/brand/` — export `dibre-icon.svg` to a 120×120 PNG),
-   authorised domain `dibre.app`. Audience: **External**. While it's in *Testing*, only the test users
-   you add can sign in — click **Publish app** when you're ready for everyone.
-3. **Credentials → Create credentials → OAuth client ID → Web application**:
-
-   | | Local | Production |
-   |---|---|---|
-   | Authorised JavaScript origins | `http://localhost:3000` | `https://dibre.app` |
-   | Authorised redirect URIs | `http://localhost:8787/auth/callback/google` | `https://api.dibre.app/auth/callback/google` |
-
-4. Copy the **Client ID** and **Client secret**:
-   - Local: put them in `backend/.dev.vars`, then restart `npm run dev` in `backend/`:
-     ```
-     GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
-     GOOGLE_CLIENT_SECRET=GOCSPX-xxxx
-     ```
-   - Production: `npx wrangler secret put GOOGLE_CLIENT_ID --env production` (and the secret).
-
-The redirect URI must match **exactly** (scheme, host, port, path) or Google shows `redirect_uri_mismatch`.
+3. **Redeploy** (env vars are baked in at build time).
+4. Add the Vercel domain to Firebase **Authorised domains** (step 1.3) — otherwise Google sign-in shows
+   "This website's domain isn't authorised".
 
 ---
 
 ## Checklist
 
-- [ ] `https://api…/health` returns ok
-- [ ] Vercel `NEXT_PUBLIC_API_URL` points at the API
-- [ ] Email sign-up works on the live site
-- [ ] Google OAuth client has the production origin + redirect URI, and the consent screen is published
-- [ ] Creating a team + uploading a logo works (R2 bucket exists)
+- [ ] `https://<api>/health` returns ok
+- [ ] Vercel has all five `NEXT_PUBLIC_*` variables and was redeployed after adding them
+- [ ] Firebase: Google + Email/Password enabled; Vercel/own domain in Authorised domains
+- [ ] API `FIREBASE_PROJECT_ID` matches the website's `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
+- [ ] API `CORS_ORIGIN` includes the website URL
+- [ ] Sign up with email, sign in with Google, create a team + upload a logo
