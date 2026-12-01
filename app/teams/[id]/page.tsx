@@ -13,6 +13,7 @@ import { MatchCard } from "@/components/match/match-card"
 import { TeamCrest, teamColor } from "@/components/match/team-crest"
 import { PitchLines } from "@/components/landing/pitch-lines"
 import { EditPlayerDialog } from "@/components/team/player-dialog"
+import { EditableTeamCrest } from "@/components/team/logo-upload"
 import {
   type ApiMatch,
   MANAGER_ROLES,
@@ -159,7 +160,7 @@ export default function TeamPage() {
           {t && (
             <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-center">
               <motion.div initial={{ scale: 0.6, rotate: -15, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 160, damping: 14 }}>
-                <TeamCrest team={t} className="h-32 w-32 md:h-40 md:w-40" />
+                <EditableTeamCrest team={t} canEdit={canManage} onChanged={team.reload} className="h-32 w-32 md:h-40 md:w-40" />
               </motion.div>
               <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 }} className="flex-1">
                 <p className="text-sm font-semibold uppercase tracking-[0.2em] text-lime">{t.city ?? "Team"}</p>
