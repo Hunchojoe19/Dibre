@@ -36,6 +36,13 @@
       "when": 1796135681925,
       "tag": "0004_vice_captain",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796141405997,
+      "tag": "0005_firebase_auth",
+      "breakpoints": true
     }
   ]
 }
