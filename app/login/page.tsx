@@ -7,10 +7,11 @@ import Link from "next/link"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
+import { AuthRedirecting, AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
 import { type AuthMethod, EmailLinkForm, MethodToggle } from "@/components/auth/email-link"
 import { useAuthStore } from "@/lib/auth-store"
+import { useSignedIn } from "@/lib/dibre-api"
 import { toast } from "sonner"
 
 function LoginForm() {
@@ -18,6 +19,7 @@ function LoginForm() {
   const params = useSearchParams()
   const next = params.get("next") || "/dashboard"
   const { login, loginWithGoogle, resetPassword, isLoading, isAuthenticated, authChecked, error } = useAuthStore()
+  const { signedIn: signedInNow } = useSignedIn()
   const [form, setForm] = useState({ email: "", password: "" })
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -41,6 +43,9 @@ function LoginForm() {
     await loginWithGoogle(next)
     setGoogleLoading(false)
   }
+
+  // Already signed in: don't flash the form, just head on
+  if (signedInNow) return <AuthRedirecting />
 
   return (
     <AuthShell
