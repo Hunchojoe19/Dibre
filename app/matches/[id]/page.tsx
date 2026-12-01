@@ -9,7 +9,7 @@ import { ArrowLeft, CalendarDays, Clock, LayoutGrid, ListOrdered, MapPin, Users 
 import { AppPage } from "@/components/app/app-page"
 import { MatchActions } from "@/components/match/match-actions"
 import { ApiProblem } from "@/components/match/api-down"
-import { PitchLineup, SquadList } from "@/components/match/lineup"
+import { PitchLineup, SquadList, SquadSwitcher } from "@/components/match/lineup"
 import { liveMinute, StatusBadge } from "@/components/match/status-badge"
 import { TeamCrest, teamColor } from "@/components/match/team-crest"
 import { type ApiMatchDetail, type TeamSummary, useApi, useMyTeams, useSignedIn } from "@/lib/dibre-api"
@@ -172,7 +172,7 @@ export default function MatchDetailPage() {
                 <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
                   <PitchLineup home={m.homeTeam} away={m.awayTeam} homePlayers={m.lineups.home} awayPlayers={m.lineups.away} format={m.format} />
                   <div className="space-y-6">
-                    <SquadList team={m.homeTeam} players={m.lineups.home} format={m.format} />
+                    <SquadSwitcher home={m.homeTeam} away={m.awayTeam} homePlayers={m.lineups.home} awayPlayers={m.lineups.away} format={m.format} />
                   </div>
                 </div>
               ) : (
