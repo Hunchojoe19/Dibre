@@ -2,8 +2,12 @@ import { Hono } from "hono"
 import { cors } from "hono/cors"
 import { HTTPException } from "hono/http-exception"
 import { logger } from "hono/logger"
-import { ZodError } from "zod"
-import { allowedOrigins, createAuth, isDev, isLocalOrigin, matchesPattern, originPatterns } from "./auth"
+import { zValidator } from "@hono/zod-validator"
+import { eq } from "drizzle-orm"
+import { z, ZodError } from "zod"
+import { allowedOrigins, isDev, isLocalOrigin, matchesPattern, originPatterns } from "./auth"
+import { user } from "./db/schema"
+import { getDb } from "./lib/db"
 import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
 import { matches } from "./routes/matches"
@@ -27,29 +31,27 @@ app.use("*", async (c, next) =>
     credentials: true,
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    exposeHeaders: ["set-auth-token"],
     maxAge: 600,
   })(c, next),
 )
-
-// One Better Auth instance per request (D1 binding lives on env)
-app.use("*", async (c, next) => {
-  c.set("auth", createAuth(c.env))
-  await next()
-})
 
 app.get("/", (c) => c.json({ name: "Dibre API", status: "ok" }))
 // Public uploaded files (team logos) — before auth so images load without a session
 app.route("/media", media)
 app.get("/health", (c) => c.json({ ok: true, time: new Date().toISOString() }))
 
-// Better Auth: /auth/sign-up/email, /auth/sign-in/email, /auth/sign-in/social (Google),
-// /auth/callback/google, /auth/get-session, /auth/sign-out, ...
-app.on(["GET", "POST"], "/auth/*", (c) => c.var.auth.handler(c.req.raw))
-
 app.use("*", loadSession)
 
+// Current user (created on first call after a Firebase sign-in)
 app.get("/me", requireUser, (c) => c.json({ user: c.var.user }))
+
+// Update profile (e.g. the name chosen on the sign-up form)
+app.patch("/me", requireUser, zValidator("json", z.object({ name: z.string().trim().min(2).max(60) })), async (c) => {
+  const db = getDb(c.env.DB)
+  const { name } = c.req.valid("json")
+  await db.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, c.var.user!.id))
+  return c.json({ user: { ...c.var.user!, name } })
+})
 app.route("/teams", teams)
 app.route("/matches", matches)
 app.route("/tournaments", tournaments)
