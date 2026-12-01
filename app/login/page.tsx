@@ -10,12 +10,13 @@ import { Label } from "@/components/ui/label"
 import { AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
 import { useAuthStore } from "@/lib/auth-store"
+import { toast } from "sonner"
 
 function LoginForm() {
   const router = useRouter()
   const params = useSearchParams()
   const next = params.get("next") || "/dashboard"
-  const { login, loginWithGoogle, isLoading, isAuthenticated, error } = useAuthStore()
+  const { login, loginWithGoogle, resetPassword, isLoading, isAuthenticated, error } = useAuthStore()
   const [form, setForm] = useState({ email: "", password: "" })
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -60,7 +61,19 @@ function LoginForm() {
           <Input id="email" name="email" type="email" autoComplete="email" value={form.email} onChange={onChange} required placeholder="you@example.com" className="h-12 rounded-xl" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!form.email) return toast.error("Enter your email first, then tap “Forgot password?”")
+                if (await resetPassword(form.email)) toast.success(`Password reset link sent to ${form.email}`)
+              }}
+              className="text-xs font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              Forgot password?
+            </button>
+          </div>
           <div className="relative">
             <Input
               id="password"
@@ -95,7 +108,10 @@ function LoginForm() {
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-6 rounded-2xl border border-dashed p-4">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Demo accounts (local only)</p>
-          <p className="mt-1 text-xs text-muted-foreground">Created by <code>npm run setup</code> in /backend. Password: password123</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Seeded by <code>npm run setup</code> in /backend. Create them once in Firebase (Authentication → Users → Add user) with
+            password <code>password123</code>; the first sign-in links them to the demo teams.
+          </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {[
               { email: "demo@dibre.local", who: "Ada · Lekki, Surulere, Festac" },
