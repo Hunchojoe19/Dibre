@@ -92,6 +92,32 @@ function LoginForm() {
           Sign in
         </button>
       </form>
+      {process.env.NODE_ENV !== "production" && (
+        <div className="mt-6 rounded-2xl border border-dashed p-4">
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Demo accounts (local only)</p>
+          <p className="mt-1 text-xs text-muted-foreground">Created by <code>npm run setup</code> in /backend. Password: password123</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[
+              { email: "demo@dibre.local", who: "Ada · Lekki, Surulere, Festac" },
+              { email: "rival@dibre.local", who: "Rival · Yaba, Ikeja, Ajah" },
+            ].map((d) => (
+              <button
+                key={d.email}
+                type="button"
+                disabled={isLoading}
+                onClick={async () => {
+                  setForm({ email: d.email, password: "password123" })
+                  if (await login(d.email, "password123")) router.push(next)
+                }}
+                className="rounded-xl border bg-muted/40 p-3 text-left text-xs transition-colors hover:bg-muted"
+              >
+                <span className="block font-semibold text-foreground">{d.email}</span>
+                <span className="text-muted-foreground">{d.who}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </AuthShell>
   )
 }
