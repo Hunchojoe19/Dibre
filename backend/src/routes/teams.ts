@@ -1,0 +1,153 @@
+import { zValidator } from "@hono/zod-validator"
+import { and, asc, eq, like, sql } from "drizzle-orm"
+import { Hono } from "hono"
+import { z } from "zod"
+import { team, teamMember, TEAM_ROLES, user } from "../db/schema"
+import type { AppEnv } from "../env"
+import { type DB, getDb } from "../lib/db"
+import { badRequest, conflict, forbidden, newId, notFound } from "../lib/http"
+import { requireUser } from "../lib/session"
+
+const MANAGER_ROLES = ["captain", "manager"] as const
+
+/** Role of a user in a team, or null if not a member. */
+export async function teamRole(db: DB, teamId: string, userId: string) {
+  const row = await db.query.teamMember.findFirst({
+    where: and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)),
+    columns: { role: true },
+  })
+  return row?.role ?? null
+}
+
+export async function canManageTeam(db: DB, teamId: string, userId: string) {
+  const role = await teamRole(db, teamId, userId)
+  return role !== null && (MANAGER_ROLES as readonly string[]).includes(role)
+}
+
+const teamInput = z.object({
+  name: z.string().trim().min(2).max(60),
+  shortName: z.string().trim().min(2).max(5).toUpperCase().optional(),
+  city: z.string().trim().max(60).optional(),
+  logoUrl: z.string().url().optional(),
+  primaryColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+})
+
+export const teams = new Hono<AppEnv>()
+
+// List / search teams (public)
+teams.get(
+  "/",
+  zValidator(
+    "query",
+    z.object({
+      q: z.string().optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+    }),
+  ),
+  async (c) => {
+    const { q, page, limit } = c.req.valid("query")
+    const db = getDb(c.env.DB)
+    const where = q ? like(team.name, `%${q}%`) : undefined
+    const rows = await db
+      .select()
+      .from(team)
+      .where(where)
+      .orderBy(asc(team.name))
+      .limit(limit)
+      .offset((page - 1) * limit)
+    const [{ total }] = await db.select({ total: sql<number>`count(*)` }).from(team).where(where)
+    return c.json({ data: rows, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } })
+  },
+)
+
+// Teams the signed-in user belongs to
+teams.get("/mine", requireUser, async (c) => {
+  const db = getDb(c.env.DB)
+  const rows = await db
+    .select({ team, role: teamMember.role })
+    .from(teamMember)
+    .innerJoin(team, eq(team.id, teamMember.teamId))
+    .where(eq(teamMember.userId, c.var.user!.id))
+  return c.json({ data: rows.map((r) => ({ ...r.team, myRole: r.role })) })
+})
+
+teams.get("/:id", async (c) => {
+  const db = getDb(c.env.DB)
+  const found = await db.query.team.findFirst({ where: eq(team.id, c.req.param("id")) })
+  if (!found) throw notFound("Team")
+  const members = await db
+    .select({ id: user.id, name: user.name, image: user.image, role: teamMember.role, jerseyNumber: teamMember.jerseyNumber })
+    .from(teamMember)
+    .innerJoin(user, eq(user.id, teamMember.userId))
+    .where(eq(teamMember.teamId, found.id))
+  return c.json({ data: { ...found, members } })
+})
+
+teams.post("/", requireUser, zValidator("json", teamInput), async (c) => {
+  const input = c.req.valid("json")
+  const db = getDb(c.env.DB)
+  const exists = await db.query.team.findFirst({ where: sql`lower(${team.name}) = lower(${input.name})` })
+  if (exists) throw conflict("A team with that name already exists")
+
+  const id = newId()
+  const userId = c.var.user!.id
+  await db.batch([
+    db.insert(team).values({ id, ...input, ownerId: userId }),
+    db.insert(teamMember).values({ teamId: id, userId, role: "captain" }),
+  ])
+  const created = await db.query.team.findFirst({ where: eq(team.id, id) })
+  return c.json({ data: created }, 201)
+})
+
+teams.patch("/:id", requireUser, zValidator("json", teamInput.partial()), async (c) => {
+  const db = getDb(c.env.DB)
+  const id = c.req.param("id")
+  if (!(await canManageTeam(db, id, c.var.user!.id))) throw forbidden()
+  await db
+    .update(team)
+    .set({ ...c.req.valid("json"), updatedAt: new Date() })
+    .where(eq(team.id, id))
+  return c.json({ data: await db.query.team.findFirst({ where: eq(team.id, id) }) })
+})
+
+// Add a member by email (they must already have a Dibre account)
+teams.post(
+  "/:id/members",
+  requireUser,
+  zValidator(
+    "json",
+    z.object({
+      email: z.string().email(),
+      role: z.enum(TEAM_ROLES).default("player"),
+      jerseyNumber: z.number().int().min(0).max(99).optional(),
+    }),
+  ),
+  async (c) => {
+    const db = getDb(c.env.DB)
+    const teamId = c.req.param("id")
+    if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+    const { email, role, jerseyNumber } = c.req.valid("json")
+    const member = await db.query.user.findFirst({ where: eq(user.email, email.toLowerCase()) })
+    if (!member) throw badRequest("No Dibre account uses that email yet")
+    if (await teamRole(db, teamId, member.id)) throw conflict("Already a member of this team")
+    await db.insert(teamMember).values({ teamId, userId: member.id, role, jerseyNumber })
+    return c.json({ data: { id: member.id, name: member.name, role, jerseyNumber } }, 201)
+  },
+)
+
+teams.delete("/:id/members/:userId", requireUser, async (c) => {
+  const db = getDb(c.env.DB)
+  const { id: teamId, userId } = c.req.param()
+  const me = c.var.user!.id
+  // Managers can remove anyone except the owner; players can leave on their own.
+  if (me !== userId && !(await canManageTeam(db, teamId, me))) throw forbidden()
+  const t = await db.query.team.findFirst({ where: eq(team.id, teamId) })
+  if (!t) throw notFound("Team")
+  if (t.ownerId === userId) throw badRequest("The team owner can't be removed")
+  await db.delete(teamMember).where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)))
+  return c.json({ success: true })
+})
