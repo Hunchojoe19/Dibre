@@ -20,6 +20,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Team logos and other uploads. Local dev stores files under .wrangler automatically.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dibre-media" }],
   "env": {
     "staging": {
       "name": "dibre-api-staging",
@@ -37,7 +39,8 @@
           "database_id": "REPLACE_WITH_STAGING_D1_ID",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dibre-media-staging" }]
     },
     "production": {
       "name": "dibre-api",
@@ -55,7 +58,8 @@
           "database_id": "REPLACE_WITH_PROD_D1_ID",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dibre-media" }]
     }
   }
 }
