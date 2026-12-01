@@ -50,6 +50,16 @@ D1 and R2 edit permissions).
 
 Staging works the same with `--env staging` (`dibre-staging-db`, `dibre-media-staging`, `npm run deploy:staging`).
 
+**Demo accounts on the live site (optional):** `demo@dibre.local` / `rival@dibre.local` only exist
+in your local database. To try them on the deployed site, load the demo data into the live database:
+
+```bash
+npm run db:seed:prod      # or db:seed:staging — adds demo teams, players, matches, tournaments + the two logins
+```
+
+The demo data is for testing: remove it before real users arrive (re-running the seed resets it; the
+login password is `password123`, so don't leave these accounts on a public production site).
+
 ---
 
 ## 2. Website → Vercel
