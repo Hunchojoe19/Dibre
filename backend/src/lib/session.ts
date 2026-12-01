@@ -82,14 +82,31 @@ export const loadSession = createMiddleware<AppEnv>(async (c, next) => {
       c.set("user", { id: u.id, name: u.name, email: u.email, image: u.image, role: u.role, emailVerified: u.emailVerified })
     } catch (e) {
       if (e instanceof HTTPException) throw e
-      // An expired/invalid token is treated as signed out; the app refreshes and retries.
-      if (!(e instanceof TokenError)) console.error("auth error", e)
+      if (e instanceof TokenError) {
+        // An expired/invalid token is treated as signed out; the app refreshes and retries.
+        c.set("authError", e.message)
+        if (isDev(c.env)) console.warn(`[auth] Firebase token rejected: ${e.message}`)
+      } else {
+        // Drizzle wraps D1 errors ("Failed query: …"); the real reason is in `cause`
+        const cause = e instanceof Error && e.cause instanceof Error ? ` — ${e.cause.message}` : ""
+        const msg = (e instanceof Error ? e.message : String(e)) + cause
+        console.error("[auth] sign-in failed:", msg)
+        // Most common local cause: new migrations not applied yet (e.g. the firebase_uid column)
+        if (/no such (column|table)/i.test(msg))
+          throw new HTTPException(500, {
+            message: "The API's database is out of date. In backend/, run `npm run db:migrate:local`, then restart `npm run dev`.",
+          })
+        throw new HTTPException(500, { message: "Sign-in failed on the server. Check the API terminal for details." })
+      }
     }
   }
   await next()
 })
 
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
-  if (!c.var.user) throw new HTTPException(401, { message: "Please sign in" })
+  if (!c.var.user) {
+    const why = isDev(c.env) && c.var.authError ? ` (token rejected: ${c.var.authError})` : ""
+    throw new HTTPException(401, { message: `Please sign in${why}` })
+  }
   await next()
 })
