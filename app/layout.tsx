@@ -4,6 +4,7 @@ import localFont from "next/font/local"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
+import { AuthSync } from "@/components/auth/auth-sync"
 
 // Fonts are bundled in app/fonts so builds never depend on reaching Google Fonts
 const inter = localFont({
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           {children}
           <Toaster richColors position="top-center" />
+          <AuthSync />
         </ThemeProvider>
       </body>
     </html>
