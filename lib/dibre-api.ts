@@ -182,9 +182,17 @@ export interface Tournament {
   organizerId: string
 }
 
+export type TournamentEntry = TeamSummary & {
+  entryStatus: "pending" | "approved" | "rejected"
+  message: string | null
+  appliedBy: string | null
+  appliedAt: string
+}
+
 export interface TournamentListItem extends Tournament {
   teams: TeamSummary[]
   teamCount: number
+  pendingCount: number
   matchCount: number
   completedCount: number
 }
@@ -204,7 +212,10 @@ export interface StandingRow {
 }
 
 export interface TournamentDetail extends Tournament {
-  teams: TeamSummary[]
+  teams: TournamentEntry[]
+  applications: TournamentEntry[]
+  myEntry: { teamId: string; status: "pending" | "approved" } | null
+  spotsLeft: number
   matches: (ApiMatch & MatchReports)[]
   standings: StandingRow[]
   isOrganizer: boolean
