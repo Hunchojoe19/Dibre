@@ -1,12 +1,26 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
-import { Inter, Sora } from "next/font/google"
+import localFont from "next/font/local"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
-const sora = Sora({ subsets: ["latin"], weight: ["600", "700", "800"], variable: "--font-display", display: "swap" })
+// Fonts are bundled in app/fonts so builds never depend on reaching Google Fonts
+const inter = localFont({
+  src: "./fonts/inter-latin-var.woff2",
+  weight: "100 900",
+  variable: "--font-sans",
+  display: "swap",
+})
+const sora = localFont({
+  src: [
+    { path: "./fonts/sora-latin-600-normal.woff2", weight: "600" },
+    { path: "./fonts/sora-latin-700-normal.woff2", weight: "700" },
+    { path: "./fonts/sora-latin-800-normal.woff2", weight: "800" },
+  ],
+  variable: "--font-display",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: { default: "Dibre — Organise football matches & tournaments", template: "%s · Dibre" },
