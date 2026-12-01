@@ -1,0 +1,28 @@
+{
+  "name": "dibre-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --env production",
+    "deploy:staging": "wrangler deploy --env staging",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply dibre-db --local",
+    "db:migrate:staging": "wrangler d1 migrations apply dibre-staging-db --env staging --remote",
+    "db:migrate:prod": "wrangler d1 migrations apply dibre-db --env production --remote",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.4.3",
+    "better-auth": "^1.7.29",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.8.2",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "drizzle-kit": "^0.31.4",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.170.0"
+  }
+}
