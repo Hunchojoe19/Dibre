@@ -3,18 +3,24 @@
 Backend for Dibre: accounts (email + Google), teams, and matches between two teams.
 Runs on **Cloudflare Workers** with **Hono**, **Better Auth** and a **D1** (SQLite) database via **Drizzle**.
 
-## Run locally
+## Run locally (two terminals)
 
 ```bash
+# Terminal 1 — API
 cd backend
 npm install
-cp .dev.vars.example .dev.vars        # fill in BETTER_AUTH_SECRET (+ Google keys)
-npm run db:migrate:local             # creates the local D1 database
-npm run dev                          # http://localhost:8787
+cp .dev.vars.example .dev.vars        # only if .dev.vars doesn't exist yet
+npm run setup                        # creates the local database + demo teams, players & matches
+npm run dev                          # http://localhost:8787  (check http://localhost:8787/health)
+
+# Terminal 2 — web app (repo root)
+npm run dev                          # http://localhost:3000
 ```
 
-Then run the web app from the repo root (`npm run dev`, port 3000). It talks to the API via
-`NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8787`).
+The web app calls the API on port 8787 of whatever host you opened it on (override with
+`NEXT_PUBLIC_API_URL`). In development the API accepts the web app on any localhost port.
+Re-run `npm run setup` any time to reset the demo data. Google sign-in only works once
+`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are in `.dev.vars` (see below); email sign-up works without them.
 
 ## Google sign-in setup
 
@@ -61,9 +67,12 @@ Auth (Better Auth, under `/auth`): `POST /auth/sign-up/email`, `POST /auth/sign-
 | PATCH | `/teams/:id` | captain/manager | Edit team |
 | POST | `/teams/:id/members` | captain/manager | Add member by email |
 | DELETE | `/teams/:id/members/:userId` | captain/manager or self | Remove / leave |
+| GET | `/teams/:id/players` | anyone | Squad with positions |
+| POST | `/teams/:id/players` | captain/manager | Add player `{name, position, jerseyNumber?, isCaptain?}` |
+| PATCH/DELETE | `/teams/:id/players/:playerId` | captain/manager | Edit / remove player |
 | GET | `/matches?teamId=&status=&mine=true&from=&to=` | anyone | List matches |
 | GET | `/matches/open` | anyone | Open matches looking for an opponent |
-| GET | `/matches/:id` | anyone | Match + event timeline |
+| GET | `/matches/:id` | anyone | Match + timeline + both squads (`lineups.home/away`) |
 | POST | `/matches` | home captain/manager | Challenge a team (`awayTeamId`) or post an open match (no `awayTeamId`) |
 | POST | `/matches/:id/accept` | awaiting team (or any team for open matches, with `teamId`) | Accept |
 | POST | `/matches/:id/decline` | awaiting team | Decline |
