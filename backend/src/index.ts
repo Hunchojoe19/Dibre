@@ -8,6 +8,7 @@ import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
 import { matches } from "./routes/matches"
 import { teams } from "./routes/teams"
+import { tournaments } from "./routes/tournaments"
 
 const app = new Hono<AppEnv>()
 
@@ -46,6 +47,7 @@ app.use("*", loadSession)
 app.get("/me", requireUser, (c) => c.json({ user: c.var.user }))
 app.route("/teams", teams)
 app.route("/matches", matches)
+app.route("/tournaments", tournaments)
 
 app.notFound((c) => c.json({ error: "Not found" }, 404))
 app.onError((err, c) => {
