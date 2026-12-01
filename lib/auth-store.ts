@@ -1,32 +1,71 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
+import {
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  updateProfile,
+  type User as FirebaseUser,
+} from "firebase/auth"
 import { TokenManager } from "./axios"
-import { API_MISSING_MESSAGE, apiConfigured, authClient } from "./auth-client"
-import type { User, AuthStore } from "@/types"
+import { API_MISSING_MESSAGE, apiConfigured, apiUrl, REQUEST_TIMEOUT_MS } from "./auth-client"
+import { FIREBASE_MISSING_MESSAGE, firebaseAuth, firebaseConfigured, firebaseErrorMessage } from "./firebase"
+import type { AuthStore, User } from "@/types"
 
-type BetterAuthUser = { id: string; email: string; name: string; role?: string | null; image?: string | null; createdAt?: Date | string; updatedAt?: Date | string }
+/**
+ * Sign-in is handled by Firebase Authentication (Google + email/password).
+ * After Firebase signs the user in, we call the Dibre API's /me with the
+ * Firebase ID token; the API creates/links the Dibre user and returns it.
+ */
 
-const toUser = (u: BetterAuthUser): User => ({
+type ApiUser = { id: string; email: string; name: string; role?: string | null; image?: string | null }
+
+const toUser = (u: ApiUser): User => ({
   id: u.id,
   email: u.email,
   name: u.name,
   role: u.role ?? "user",
   image: u.image ?? undefined,
-  createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : undefined,
 })
 
-const errorMessage = (err: { message?: string; code?: string; status?: number } | null | undefined, fallback: string) => {
-  if (!apiConfigured()) return API_MISSING_MESSAGE
-  // network failure / timeout come back with no HTTP status
-  if (err && !err.status && !err.code) return "Can't reach Dibre right now. Please try again."
-  return err?.message || fallback
+class MeError extends Error {}
+
+/** Ask the API who we are (creates the Dibre user on first sign-in). */
+async function fetchMe(fbUser: FirebaseUser, init?: { method?: string; body?: unknown }): Promise<{ user: User; token: string }> {
+  if (!apiConfigured()) throw new MeError(API_MISSING_MESSAGE)
+  const token = await fbUser.getIdToken()
+  let res: Response
+  try {
+    res = await fetch(`${apiUrl()}/me`, {
+      method: init?.method ?? "GET",
+      headers: { Authorization: `Bearer ${token}`, ...(init?.body ? { "Content-Type": "application/json" } : {}) },
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+  } catch {
+    throw new MeError("Can't reach Dibre right now — the server didn't respond. Please try again.")
+  }
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new MeError(body.error || `Sign-in failed (${res.status})`)
+  return { user: toUser(body.user), token }
 }
 
-const NETWORK_ERROR = () => (apiConfigured() ? "Can't reach Dibre right now — the server didn't respond. Please try again." : API_MISSING_MESSAGE)
+const messageFor = (e: unknown, fallback?: string) => (e instanceof MeError ? e.message : firebaseErrorMessage(e, fallback))
+
+/** Firebase + API both configured? Returns an error message if not. */
+function setupProblem() {
+  if (!firebaseConfigured()) return FIREBASE_MISSING_MESSAGE
+  if (!apiConfigured()) return API_MISSING_MESSAGE
+  return null
+}
 
 export const useAuthStore = create<AuthStore>()(
   persist(
-    (set) => {
+    (set, get) => {
       const finish = (user: User, token: string) => {
         TokenManager.setToken(token)
         TokenManager.setUser(user)
@@ -37,6 +76,10 @@ export const useAuthStore = create<AuthStore>()(
         set({ isLoading: false, error: message })
         return false
       }
+      const clear = () => {
+        TokenManager.removeToken()
+        set({ user: null, token: null, isAuthenticated: false, isLoading: false })
+      }
 
       return {
         user: null,
@@ -46,83 +89,97 @@ export const useAuthStore = create<AuthStore>()(
         error: null,
 
         login: async (email, password) => {
-          if (!apiConfigured()) {
-            fail(API_MISSING_MESSAGE)
-            return false
-          }
+          const problem = setupProblem()
+          if (problem) return fail(problem)
           set({ isLoading: true, error: null })
           try {
-            const { data, error } = await authClient.signIn.email({ email, password })
-            if (error || !data) return fail(errorMessage(error, "Invalid email or password"))
-            return finish(toUser(data.user as BetterAuthUser), data.token)
-          } catch {
-            return fail(NETWORK_ERROR())
+            const cred = await signInWithEmailAndPassword(firebaseAuth()!, email, password)
+            const me = await fetchMe(cred.user)
+            return finish(me.user, me.token)
+          } catch (e) {
+            return fail(messageFor(e, "Couldn't sign you in"))
           }
         },
 
         register: async (email, password, name) => {
-          if (!apiConfigured()) {
-            fail(API_MISSING_MESSAGE)
-            return false
-          }
+          const problem = setupProblem()
+          if (problem) return fail(problem)
           set({ isLoading: true, error: null })
           try {
-            const { data, error } = await authClient.signUp.email({ email, password, name })
-            if (error || !data) return fail(errorMessage(error, "Couldn't create your account"))
-            return finish(toUser(data.user as BetterAuthUser), data.token ?? "")
-          } catch {
-            return fail(NETWORK_ERROR())
+            const cred = await createUserWithEmailAndPassword(firebaseAuth()!, email, password)
+            await updateProfile(cred.user, { displayName: name }).catch(() => {})
+            // Save the name on the Dibre profile too
+            const me = await fetchMe(cred.user, { method: "PATCH", body: { name } })
+            return finish(me.user, me.token)
+          } catch (e) {
+            return fail(messageFor(e, "Couldn't create your account"))
           }
         },
 
-        // Redirects the browser to Google; we come back on /auth/callback.
-        loginWithGoogle: async (redirectTo = "/dashboard") => {
-          if (!apiConfigured()) {
-            fail(API_MISSING_MESSAGE)
+        // Google popup; falls back to a full-page redirect if the browser blocks popups.
+        loginWithGoogle: async () => {
+          const problem = setupProblem()
+          if (problem) {
+            fail(problem)
             return
           }
           set({ isLoading: true, error: null })
-          const origin = window.location.origin
+          const provider = new GoogleAuthProvider()
+          provider.setCustomParameters({ prompt: "select_account" })
           try {
-            const { error } = await authClient.signIn.social({
-              provider: "google",
-              callbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
-              errorCallbackURL: `${origin}/login?error=google`,
-              newUserCallbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}&new=1`,
-            })
-            if (error) {
-              // The API has no Google keys yet (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)
-              if (error.code === "PROVIDER_NOT_FOUND" || /provider not found/i.test(error.message ?? ""))
-                fail("Google sign-in isn't set up on this server yet. Use email for now.")
-              else fail(errorMessage(error, "Google sign-in isn't available right now"))
+            const cred = await signInWithPopup(firebaseAuth()!, provider)
+            const me = await fetchMe(cred.user)
+            finish(me.user, me.token)
+          } catch (e) {
+            const code = (e as { code?: string })?.code
+            if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+              await signInWithRedirect(firebaseAuth()!, provider) // comes back to /auth/callback via AuthSync
+              return
             }
-          } catch {
-            fail(NETWORK_ERROR())
+            fail(messageFor(e, "Google sign-in didn't work"))
           }
         },
 
-        // Called after the Google redirect, and on app load, to sync the session.
-        syncSession: async () => {
+        resetPassword: async (email) => {
+          if (!firebaseConfigured()) return fail(FIREBASE_MISSING_MESSAGE)
           try {
-            const { data } = await authClient.getSession()
-            if (data?.user) return finish(toUser(data.user as BetterAuthUser), data.session.token)
-          } catch {
-            /* network error: keep whatever we had */
+            await sendPasswordResetEmail(firebaseAuth()!, email)
+            set({ error: null })
+            return true
+          } catch (e) {
+            return fail(messageFor(e, "Couldn't send the reset email"))
+          }
+        },
+
+        // Re-sync with Firebase (on app load, after redirects, and when the token refreshes).
+        syncSession: async () => {
+          const auth = firebaseAuth()
+          if (!auth) return false
+          await auth.authStateReady()
+          const fbUser = auth.currentUser
+          if (!fbUser) {
+            if (get().isAuthenticated) clear()
             return false
           }
-          TokenManager.removeToken()
-          set({ user: null, token: null, isAuthenticated: false, isLoading: false })
-          return false
+          try {
+            const current = get().user
+            if (current && get().isAuthenticated) {
+              // Already know who this is — just refresh the stored token
+              finish(current, await fbUser.getIdToken())
+              return true
+            }
+            const me = await fetchMe(fbUser)
+            return finish(me.user, me.token)
+          } catch (e) {
+            fail(messageFor(e))
+            return false
+          }
         },
 
         logout: async () => {
-          try {
-            await authClient.signOut()
-          } catch {
-            /* ignore */
-          }
-          TokenManager.removeToken()
-          set({ user: null, token: null, isAuthenticated: false, isLoading: false })
+          const auth = firebaseAuth()
+          if (auth) await signOut(auth).catch(() => {})
+          clear()
         },
 
         setUser: (user: User, token: string) => {
