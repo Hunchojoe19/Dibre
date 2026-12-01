@@ -65,13 +65,22 @@ export const useAuthStore = create<AuthStore>()(
         loginWithGoogle: async (redirectTo = "/dashboard") => {
           set({ isLoading: true, error: null })
           const origin = window.location.origin
-          const { error } = await authClient.signIn.social({
-            provider: "google",
-            callbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
-            errorCallbackURL: `${origin}/login?error=google`,
-            newUserCallbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}&new=1`,
-          })
-          if (error) fail(errorMessage(error, "Google sign-in isn't available right now"))
+          try {
+            const { error } = await authClient.signIn.social({
+              provider: "google",
+              callbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+              errorCallbackURL: `${origin}/login?error=google`,
+              newUserCallbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}&new=1`,
+            })
+            if (error) {
+              // The API has no Google keys yet (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)
+              if (error.code === "PROVIDER_NOT_FOUND" || /provider not found/i.test(error.message ?? ""))
+                fail("Google sign-in isn't set up on this server yet. Use email for now.")
+              else fail(errorMessage(error, "Google sign-in isn't available right now"))
+            }
+          } catch {
+            fail("Can't reach Dibre right now. Please try again.")
+          }
         },
 
         // Called after the Google redirect, and on app load, to sync the session.
