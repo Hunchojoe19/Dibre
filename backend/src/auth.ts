@@ -14,10 +14,19 @@ const origin = (value?: string) => {
   }
 }
 
+export const isDev = (env: Bindings) => env.NODE_ENV === "development"
+
+/** Any localhost / 127.0.0.1 port, used only in local development. */
+export const isLocalOrigin = (o: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)
+
 export function allowedOrigins(env: Bindings): string[] {
   return Array.from(
     new Set(
-      [...(env.CORS_ORIGIN ?? "").split(","), env.FRONTEND_URL, env.BETTER_AUTH_URL]
+      [
+        ...(env.CORS_ORIGIN ?? "").split(","),
+        env.FRONTEND_URL,
+        env.BETTER_AUTH_URL,
+      ]
         .map((o) => origin(o.trim()))
         .filter(Boolean),
     ),
@@ -38,7 +47,9 @@ export function createAuth(env: Bindings) {
     basePath: "/auth",
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
-    trustedOrigins: allowedOrigins(env),
+    trustedOrigins: isDev(env)
+      ? [...allowedOrigins(env), "http://localhost:*", "http://127.0.0.1:*"]
+      : allowedOrigins(env),
     emailAndPassword: { enabled: true, minPasswordLength: 8 },
     socialProviders: google ? { google } : {},
     account: {
