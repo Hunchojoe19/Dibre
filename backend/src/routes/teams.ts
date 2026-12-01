@@ -7,6 +7,7 @@ import type { AppEnv } from "../env"
 import { type DB, getDb } from "../lib/db"
 import { badRequest, conflict, forbidden, newId, notFound } from "../lib/http"
 import { requireUser } from "../lib/session"
+import { keyFromUrl, LOGO_MAX_BYTES, LOGO_TYPES, mediaUrl, sniffImage } from "./media"
 
 /** Sort order for a squad list: goalkeepers → defenders → midfielders → forwards. */
 const POSITION_ORDER = Object.fromEntries(POSITIONS.map((p, i) => [p, i]))
@@ -278,5 +279,47 @@ teams.delete("/:id/players/:playerId", requireUser, async (c) => {
   const { id: teamId, playerId } = c.req.param()
   if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
   await db.delete(player).where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
+  return c.json({ success: true })
+})
+
+// ---------------------------------------------------------------------------
+// Team logo upload (multipart/form-data, field "file"). PNG, JPG, WEBP or GIF up to 2 MB.
+// ---------------------------------------------------------------------------
+
+teams.post("/:id/logo", requireUser, async (c) => {
+  const db = getDb(c.env.DB)
+  const teamId = c.req.param("id")
+  if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+  const current = await db.query.team.findFirst({ where: eq(team.id, teamId) })
+  if (!current) throw notFound("Team")
+
+  const form = await c.req.formData().catch(() => null)
+  const file = form?.get("file")
+  if (!file || typeof file === "string") throw badRequest("Attach an image in the 'file' field")
+  if (file.size > LOGO_MAX_BYTES) throw badRequest("Logo must be 2 MB or smaller")
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const type = sniffImage(bytes)
+  if (!type || !LOGO_TYPES[type]) throw badRequest("Logo must be a PNG, JPG, WEBP or GIF image")
+
+  const key = `teams/${teamId}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${LOGO_TYPES[type]}`
+  await c.env.MEDIA.put(key, bytes, { httpMetadata: { contentType: type } })
+  const logoUrl = mediaUrl(c.req.url, key)
+  await db.update(team).set({ logoUrl, updatedAt: new Date() }).where(eq(team.id, teamId))
+
+  const oldKey = keyFromUrl(current.logoUrl)
+  if (oldKey) await c.env.MEDIA.delete(oldKey)
+  return c.json({ data: { logoUrl } }, 201)
+})
+
+// Back to the generated crest
+teams.delete("/:id/logo", requireUser, async (c) => {
+  const db = getDb(c.env.DB)
+  const teamId = c.req.param("id")
+  if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+  const current = await db.query.team.findFirst({ where: eq(team.id, teamId) })
+  if (!current) throw notFound("Team")
+  await db.update(team).set({ logoUrl: null, updatedAt: new Date() }).where(eq(team.id, teamId))
+  const oldKey = keyFromUrl(current.logoUrl)
+  if (oldKey) await c.env.MEDIA.delete(oldKey)
   return c.json({ success: true })
 })
