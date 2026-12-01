@@ -1,5 +1,6 @@
 "use client"
 
+import { RequireAuth } from "@/components/auth/require-auth"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils"
 
 const COLORS = ["#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#3B82F6", "#06B6D4", "#10B981", "#84CC16", "#0F172A", "#78716C"]
 
-export default function CreateTeamPage() {
+function CreateTeamPageContent() {
   const router = useRouter()
   const { signedIn, ready } = useSignedIn()
   const [name, setName] = useState("")
@@ -114,5 +115,13 @@ export default function CreateTeamPage() {
         )}
       </main>
     </AppPage>
+  )
+}
+
+export default function CreateTeamPage() {
+  return (
+    <RequireAuth>
+      <CreateTeamPageContent />
+    </RequireAuth>
   )
 }
