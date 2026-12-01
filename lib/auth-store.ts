@@ -2,8 +2,11 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import {
   createUserWithEmailAndPassword,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
   sendPasswordResetEmail,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -33,6 +36,10 @@ const toUser = (u: ApiUser): User => ({
 })
 
 class MeError extends Error {}
+
+/** Where we remember the address a sign-in link was sent to (same-device completion). */
+export const EMAIL_FOR_SIGN_IN = "dibre.emailForSignIn"
+const NAME_FOR_SIGN_UP = "dibre.nameForSignUp"
 
 /** Ask the API who we are (creates the Dibre user on first sign-in). */
 async function fetchMe(fbUser: FirebaseUser, init?: { method?: string; body?: unknown }): Promise<{ user: User; token: string }> {
@@ -148,6 +155,45 @@ export const useAuthStore = create<AuthStore>()(
             return true
           } catch (e) {
             return fail(messageFor(e, "Couldn't send the reset email"))
+          }
+        },
+
+        sendSignInLink: async (email, opts) => {
+          const problem = setupProblem()
+          if (problem) return fail(problem)
+          set({ isLoading: true, error: null })
+          try {
+            const next = opts?.next && opts.next.startsWith("/") ? opts.next : "/dashboard"
+            await sendSignInLinkToEmail(firebaseAuth()!, email, {
+              // The page that finishes sign-in. Its domain must be in Firebase → Authentication → Settings → Authorised domains.
+              url: `${window.location.origin}/auth/email-link?next=${encodeURIComponent(next)}`,
+              handleCodeInApp: true,
+            })
+            window.localStorage.setItem(EMAIL_FOR_SIGN_IN, email)
+            if (opts?.name) window.localStorage.setItem(NAME_FOR_SIGN_UP, opts.name)
+            else window.localStorage.removeItem(NAME_FOR_SIGN_UP)
+            set({ isLoading: false, error: null })
+            return true
+          } catch (e) {
+            return fail(messageFor(e, "Couldn't send the sign-in link"))
+          }
+        },
+
+        completeSignInLink: async (email, link) => {
+          const problem = setupProblem()
+          if (problem) return fail(problem)
+          set({ isLoading: true, error: null })
+          try {
+            const cred = await signInWithEmailLink(firebaseAuth()!, email, link)
+            const name = window.localStorage.getItem(NAME_FOR_SIGN_UP)
+            window.localStorage.removeItem(EMAIL_FOR_SIGN_IN)
+            window.localStorage.removeItem(NAME_FOR_SIGN_UP)
+            const isNew = getAdditionalUserInfo(cred)?.isNewUser
+            if (name && isNew) await updateProfile(cred.user, { displayName: name }).catch(() => {})
+            const me = await fetchMe(cred.user, name && isNew ? { method: "PATCH", body: { name } } : undefined)
+            return finish(me.user, me.token)
+          } catch (e) {
+            return fail(messageFor(e, "That sign-in link didn't work"))
           }
         },
 
