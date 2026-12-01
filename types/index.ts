@@ -173,6 +173,8 @@ export interface AuthStore {
   isAuthenticated: boolean
   isLoading: boolean
   error: string | null
+  /** True once Firebase has confirmed whether someone is signed in (not persisted). */
+  authChecked: boolean
 
   // Actions
   login: (email: string, password: string) => Promise<boolean>
