@@ -2,7 +2,7 @@ import { zValidator } from "@hono/zod-validator"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
-import { MATCH_FORMATS, match, matchEvent, team, tournament, TOURNAMENT_STATUSES, TOURNAMENT_TYPES, tournamentTeam } from "../db/schema"
+import { MATCH_FORMATS, match, matchEvent, team, teamMember, tournament, TOURNAMENT_STATUSES, TOURNAMENT_TYPES, tournamentTeam } from "../db/schema"
 import type { AppEnv } from "../env"
 import { type DB, getDb } from "../lib/db"
 import { badRequest, conflict, forbidden, newId, notFound } from "../lib/http"
@@ -24,14 +24,22 @@ const teamCols = {
   losses: team.losses,
 }
 
-async function teamsOf(db: DB, tournamentIds: string[]) {
+/** Entries per tournament. Defaults to approved teams only. */
+async function teamsOf(db: DB, tournamentIds: string[], statuses: ("pending" | "approved" | "rejected")[] = ["approved"]) {
   if (!tournamentIds.length) return {} as Record<string, Array<typeof teamRows[number]>>
   const teamRows = await db
-    .select({ tournamentId: tournamentTeam.tournamentId, ...teamCols })
+    .select({
+      tournamentId: tournamentTeam.tournamentId,
+      entryStatus: tournamentTeam.status,
+      message: tournamentTeam.message,
+      appliedBy: tournamentTeam.appliedBy,
+      appliedAt: tournamentTeam.joinedAt,
+      ...teamCols,
+    })
     .from(tournamentTeam)
     .innerJoin(team, eq(team.id, tournamentTeam.teamId))
-    .where(inArray(tournamentTeam.tournamentId, tournamentIds))
-    .orderBy(asc(team.name))
+    .where(and(inArray(tournamentTeam.tournamentId, tournamentIds), inArray(tournamentTeam.status, statuses)))
+    .orderBy(asc(tournamentTeam.joinedAt))
   const out: Record<string, typeof teamRows> = {}
   for (const r of teamRows) (out[r.tournamentId] ??= []).push(r)
   return out
@@ -85,6 +93,14 @@ function assertOrganizer(t: Tournament, userId: string, role?: string | null) {
   if (t.organizerId !== userId && role !== "admin") throw forbidden("Only the organiser can do that")
 }
 
+async function managedTeamIds(db: DB, userId: string) {
+  const rows = await db
+    .select({ id: teamMember.teamId })
+    .from(teamMember)
+    .where(and(eq(teamMember.userId, userId), inArray(teamMember.role, ["captain", "manager"])))
+  return rows.map((r) => r.id)
+}
+
 const createInput = z.object({
   name: z.string().trim().min(3).max(80),
   type: z.enum(TOURNAMENT_TYPES).default("league"),
@@ -114,6 +130,7 @@ tournaments.get("/", zValidator("query", z.object({ status: z.enum(TOURNAMENT_ST
     .orderBy(asc(tournament.startDate))
   const ids = rows.map((r) => r.id)
   const teams = await teamsOf(db, ids)
+  const pending = await teamsOf(db, ids, ["pending"])
   const counts = ids.length
     ? await db
         .select({
@@ -131,6 +148,7 @@ tournaments.get("/", zValidator("query", z.object({ status: z.enum(TOURNAMENT_ST
       ...t,
       teams: teams[t.id] ?? [],
       teamCount: (teams[t.id] ?? []).length,
+      pendingCount: (pending[t.id] ?? []).length,
       matchCount: Number(byId[t.id]?.total ?? 0),
       completedCount: Number(byId[t.id]?.completed ?? 0),
     })),
@@ -141,15 +159,27 @@ tournaments.get("/:id", async (c) => {
   const db = getDb(c.env.DB)
   const t = await load(db, c.req.param("id"))
   const teams = (await teamsOf(db, [t.id]))[t.id] ?? []
+  const applications = (await teamsOf(db, [t.id], ["pending"]))[t.id] ?? []
   const rows = await selectMatches(db).where(eq(match.tournamentId, t.id)).orderBy(asc(match.kickoffAt))
   const matches = rows.map(toApiMatch)
+  const me = c.var.user?.id
+  // The signed-in user's own entry (approved or pending), if any.
+  let myEntry: { teamId: string; status: string } | null = null
+  if (me) {
+    const managed = await managedTeamIds(db, me)
+    const mine = [...teams, ...applications].find((x) => managed.includes(x.id))
+    if (mine) myEntry = { teamId: mine.id, status: mine.entryStatus }
+  }
   return c.json({
     data: {
       ...t,
       teams,
+      applications,
       matches,
       standings: standings(teams, matches),
-      isOrganizer: c.var.user?.id === t.organizerId,
+      isOrganizer: me === t.organizerId,
+      myEntry,
+      spotsLeft: Math.max(0, t.maxTeams - teams.length - applications.length),
     },
   })
 })
@@ -181,24 +211,79 @@ tournaments.patch(
   },
 )
 
-// Add a team. The organiser can add any team; a captain/manager can enter their own team while registration is open.
-tournaments.post("/:id/teams", requireUser, zValidator("json", z.object({ teamId: z.string() })), async (c) => {
-  const db = getDb(c.env.DB)
-  const t = await load(db, c.req.param("id"))
-  const { teamId } = c.req.valid("json")
-  const userId = c.var.user!.id
-  const isOrganizer = t.organizerId === userId
-  if (!isOrganizer) {
-    if (!(await canManageTeam(db, teamId, userId))) throw forbidden("You can only enter a team you manage")
-    if (t.status !== "registration") throw conflict("Registration is closed")
-  }
-  const current = (await teamsOf(db, [t.id]))[t.id] ?? []
-  if (current.some((x) => x.id === teamId)) throw conflict("Team is already in this tournament")
-  if (current.length >= t.maxTeams) throw conflict("Tournament is full")
-  if (!(await db.query.team.findFirst({ where: eq(team.id, teamId) }))) throw notFound("Team")
-  await db.insert(tournamentTeam).values({ tournamentId: t.id, teamId })
-  return c.json({ success: true }, 201)
-})
+// Add a team. The organiser adds teams directly (approved). A captain/manager
+// applies with ONE of their teams while registration is open; the organiser
+// then approves or declines the application.
+tournaments.post(
+  "/:id/teams",
+  requireUser,
+  zValidator("json", z.object({ teamId: z.string(), message: z.string().trim().max(300).optional() })),
+  async (c) => {
+    const db = getDb(c.env.DB)
+    const t = await load(db, c.req.param("id"))
+    const { teamId, message } = c.req.valid("json")
+    const userId = c.var.user!.id
+    const isOrganizer = t.organizerId === userId
+    if (!(await db.query.team.findFirst({ where: eq(team.id, teamId) }))) throw notFound("Team")
+
+    const entries = (await teamsOf(db, [t.id], ["approved", "pending", "rejected"]))[t.id] ?? []
+    const existing = entries.find((x) => x.id === teamId)
+    const taken = entries.filter((x) => x.entryStatus !== "rejected").length
+
+    if (isOrganizer) {
+      if (existing?.entryStatus === "approved") throw conflict("Team is already in this tournament")
+      if (entries.filter((x) => x.entryStatus === "approved").length >= t.maxTeams) throw conflict("Tournament is full")
+      if (existing) {
+        await db
+          .update(tournamentTeam)
+          .set({ status: "approved", decidedAt: new Date() })
+          .where(and(eq(tournamentTeam.tournamentId, t.id), eq(tournamentTeam.teamId, teamId)))
+      } else {
+        await db.insert(tournamentTeam).values({ tournamentId: t.id, teamId, status: "approved", appliedBy: userId, decidedAt: new Date() })
+      }
+      return c.json({ data: { status: "approved" } }, 201)
+    }
+
+    if (!(await canManageTeam(db, teamId, userId))) throw forbidden("You can only apply with a team you captain or manage")
+    if (t.status !== "registration") throw conflict("Registration for this tournament is closed")
+    const managed = await managedTeamIds(db, userId)
+    const mine = entries.find((x) => managed.includes(x.id) && x.entryStatus !== "rejected")
+    if (mine) throw conflict(mine.entryStatus === "pending" ? `You've already applied with ${mine.name}` : `${mine.name} is already in this tournament`)
+    if (taken >= t.maxTeams) throw conflict("No spots left")
+
+    if (existing) {
+      // re-applying after a rejection
+      await db
+        .update(tournamentTeam)
+        .set({ status: "pending", message: message ?? null, appliedBy: userId, joinedAt: new Date(), decidedAt: null })
+        .where(and(eq(tournamentTeam.tournamentId, t.id), eq(tournamentTeam.teamId, teamId)))
+    } else {
+      await db.insert(tournamentTeam).values({ tournamentId: t.id, teamId, status: "pending", message, appliedBy: userId })
+    }
+    return c.json({ data: { status: "pending" } }, 201)
+  },
+)
+
+// Organiser decides on an application
+tournaments.post(
+  "/:id/applications/:teamId/:decision{approve|reject}",
+  requireUser,
+  async (c) => {
+    const db = getDb(c.env.DB)
+    const t = await load(db, c.req.param("id"))
+    assertOrganizer(t, c.var.user!.id, c.var.user!.role)
+    const { teamId, decision } = c.req.param()
+    const entries = (await teamsOf(db, [t.id], ["approved", "pending"]))[t.id] ?? []
+    const entry = entries.find((x) => x.id === teamId)
+    if (!entry || entry.entryStatus !== "pending") throw notFound("Application")
+    if (decision === "approve" && entries.filter((x) => x.entryStatus === "approved").length >= t.maxTeams) throw conflict("Tournament is full")
+    await db
+      .update(tournamentTeam)
+      .set({ status: decision === "approve" ? "approved" : "rejected", decidedAt: new Date() })
+      .where(and(eq(tournamentTeam.tournamentId, t.id), eq(tournamentTeam.teamId, teamId)))
+    return c.json({ data: { status: decision === "approve" ? "approved" : "rejected" } })
+  },
+)
 
 tournaments.delete("/:id/teams/:teamId", requireUser, async (c) => {
   const db = getDb(c.env.DB)
