@@ -1,0 +1,61 @@
+{
+  // Dibre API — Cloudflare Worker (Hono + Better Auth + D1)
+  "name": "dibre-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-06-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "logs": { "enabled": true } },
+  "vars": {
+    "NODE_ENV": "development",
+    "BETTER_AUTH_URL": "http://localhost:8787",
+    "FRONTEND_URL": "http://localhost:3000",
+    "CORS_ORIGIN": "http://localhost:3000"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dibre-db",
+      // Local dev works with any id. Replace after `wrangler d1 create dibre-db`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "dibre-api-staging",
+      "vars": {
+        "NODE_ENV": "staging",
+        "BETTER_AUTH_URL": "https://staging-api.dibre.app",
+        "FRONTEND_URL": "https://staging.dibre.app",
+        "CORS_ORIGIN": "https://staging.dibre.app",
+        "COOKIE_DOMAIN": "dibre.app"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dibre-staging-db",
+          "database_id": "REPLACE_WITH_STAGING_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "dibre-api",
+      "vars": {
+        "NODE_ENV": "production",
+        "BETTER_AUTH_URL": "https://api.dibre.app",
+        "FRONTEND_URL": "https://dibre.app",
+        "CORS_ORIGIN": "https://dibre.app,https://www.dibre.app",
+        "COOKIE_DOMAIN": "dibre.app"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dibre-db",
+          "database_id": "REPLACE_WITH_PROD_D1_ID",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}
