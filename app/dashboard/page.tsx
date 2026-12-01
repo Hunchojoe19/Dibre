@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useAuthStore } from "@/lib/auth-store"
 import { motion } from "framer-motion"
 import { differenceInSeconds, format } from "date-fns"
 import { ArrowRight, Bell, CalendarClock, MapPin, Plus, Shield, Swords, Target, Trophy, UserPlus } from "lucide-react"
@@ -133,6 +135,12 @@ function MatchRow({ m, myIds }: { m: ApiMatch; myIds: Set<string> }) {
 
 export default function DashboardPage() {
   const { user, ready, signedIn } = useSignedIn()
+  const router = useRouter()
+  const authChecked = useAuthStore((s) => s.authChecked)
+  // Signed out (or the remembered session turned out to be stale) → go to login
+  useEffect(() => {
+    if (authChecked && !signedIn) router.replace("/login?next=/dashboard")
+  }, [authChecked, signedIn, router])
   const mine = useMyTeams()
   const matches = useApi<{ data: ApiMatch[] }>(signedIn ? "/matches?mine=true&limit=50" : null)
   const tours = useApi<{ data: TournamentListItem[] }>("/tournaments")
