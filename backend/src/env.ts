@@ -23,5 +23,7 @@ export type AppEnv = {
   Bindings: Bindings
   Variables: {
     user: SessionUser | null
+    /** Why a Bearer token was rejected (shown in the 401 during local development). */
+    authError?: string
   }
 }
