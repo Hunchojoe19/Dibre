@@ -1,136 +1,117 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { TokenManager } from "./axios"
+import { authClient } from "./auth-client"
 import type { User, AuthStore } from "@/types"
+
+type BetterAuthUser = { id: string; email: string; name: string; role?: string | null; image?: string | null; createdAt?: Date | string; updatedAt?: Date | string }
+
+const toUser = (u: BetterAuthUser): User => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+  role: u.role ?? "user",
+  image: u.image ?? undefined,
+  createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : undefined,
+})
+
+const errorMessage = (err: { message?: string; code?: string } | null | undefined, fallback: string) =>
+  err?.message || fallback
 
 export const useAuthStore = create<AuthStore>()(
   persist(
-    (set, get) => ({
-      user: null,
-      token: null,
-      isAuthenticated: false,
-      isLoading: false,
-
-      login: async (email: string, password: string) => {
-        set({ isLoading: true })
-        try {
-          const response = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password }),
-          })
-
-          if (response.ok) {
-            const data = await response.json()
-            const { user, token } = data
-
-            // Store in localStorage
-            TokenManager.setToken(token)
-            TokenManager.setUser(user)
-
-            // Update store
-            set({
-              user,
-              token,
-              isAuthenticated: true,
-              isLoading: false,
-            })
-
-            return true
-          } else {
-            set({ isLoading: false })
-            return false
-          }
-        } catch (error) {
-          console.error("Login error:", error)
-          set({ isLoading: false })
-          return false
-        }
-      },
-
-      register: async (email: string, password: string, name: string) => {
-        set({ isLoading: true })
-        try {
-          const response = await fetch("/api/auth/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, password, name }),
-          })
-
-          if (response.ok) {
-            const data = await response.json()
-            const { user, token } = data
-
-            // Store in localStorage
-            TokenManager.setToken(token)
-            TokenManager.setUser(user)
-
-            // Update store
-            set({
-              user,
-              token,
-              isAuthenticated: true,
-              isLoading: false,
-            })
-
-            return true
-          } else {
-            set({ isLoading: false })
-            return false
-          }
-        } catch (error) {
-          console.error("Register error:", error)
-          set({ isLoading: false })
-          return false
-        }
-      },
-
-      logout: () => {
-        TokenManager.removeToken()
-        set({
-          user: null,
-          token: null,
-          isAuthenticated: false,
-          isLoading: false,
-        })
-      },
-
-      setUser: (user: User, token: string) => {
+    (set) => {
+      const finish = (user: User, token: string) => {
         TokenManager.setToken(token)
         TokenManager.setUser(user)
-        set({
-          user,
-          token,
-          isAuthenticated: true,
-        })
-      },
+        set({ user, token, isAuthenticated: true, isLoading: false, error: null })
+        return true
+      }
+      const fail = (message: string) => {
+        set({ isLoading: false, error: message })
+        return false
+      }
 
-      checkAuth: () => {
-        const token = TokenManager.getToken()
-        const user = TokenManager.getUser()
+      return {
+        user: null,
+        token: null,
+        isAuthenticated: false,
+        isLoading: false,
+        error: null,
 
-        if (token && user) {
-          set({
-            user,
-            token,
-            isAuthenticated: true,
+        login: async (email, password) => {
+          set({ isLoading: true, error: null })
+          try {
+            const { data, error } = await authClient.signIn.email({ email, password })
+            if (error || !data) return fail(errorMessage(error, "Invalid email or password"))
+            return finish(toUser(data.user as BetterAuthUser), data.token)
+          } catch {
+            return fail("Can't reach Dibre right now. Please try again.")
+          }
+        },
+
+        register: async (email, password, name) => {
+          set({ isLoading: true, error: null })
+          try {
+            const { data, error } = await authClient.signUp.email({ email, password, name })
+            if (error || !data) return fail(errorMessage(error, "Couldn't create your account"))
+            return finish(toUser(data.user as BetterAuthUser), data.token ?? "")
+          } catch {
+            return fail("Can't reach Dibre right now. Please try again.")
+          }
+        },
+
+        // Redirects the browser to Google; we come back on /auth/callback.
+        loginWithGoogle: async (redirectTo = "/dashboard") => {
+          set({ isLoading: true, error: null })
+          const origin = window.location.origin
+          const { error } = await authClient.signIn.social({
+            provider: "google",
+            callbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+            errorCallbackURL: `${origin}/login?error=google`,
+            newUserCallbackURL: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}&new=1`,
           })
-        } else {
-          set({
-            user: null,
-            token: null,
-            isAuthenticated: false,
-          })
-        }
-      },
-    }),
+          if (error) fail(errorMessage(error, "Google sign-in isn't available right now"))
+        },
+
+        // Called after the Google redirect, and on app load, to sync the session.
+        syncSession: async () => {
+          try {
+            const { data } = await authClient.getSession()
+            if (data?.user) return finish(toUser(data.user as BetterAuthUser), data.session.token)
+          } catch {
+            /* network error: keep whatever we had */
+            return false
+          }
+          TokenManager.removeToken()
+          set({ user: null, token: null, isAuthenticated: false, isLoading: false })
+          return false
+        },
+
+        logout: async () => {
+          try {
+            await authClient.signOut()
+          } catch {
+            /* ignore */
+          }
+          TokenManager.removeToken()
+          set({ user: null, token: null, isAuthenticated: false, isLoading: false })
+        },
+
+        setUser: (user: User, token: string) => {
+          finish(user, token)
+        },
+
+        checkAuth: () => {
+          const token = TokenManager.getToken()
+          const user = TokenManager.getUser()
+          set(token && user ? { user, token, isAuthenticated: true } : { user: null, token: null, isAuthenticated: false })
+        },
+      }
+    },
     {
       name: "auth-storage",
-      partialize: (state) => ({
-        user: state.user,
-        token: state.token,
-        isAuthenticated: state.isAuthenticated,
-      }),
+      partialize: (state) => ({ user: state.user, token: state.token, isAuthenticated: state.isAuthenticated }),
     },
   ),
 )
