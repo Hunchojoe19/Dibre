@@ -16,7 +16,7 @@ const homeTeam = alias(team, "home_team")
 const awayTeam = alias(team, "away_team")
 
 
-function selectMatches(db: DB) {
+export function selectMatches(db: DB) {
   return db
     .select({
       match,
@@ -48,6 +48,9 @@ function selectMatches(db: DB) {
     .leftJoin(awayTeam, eq(awayTeam.id, match.awayTeamId))
     .$dynamic()
 }
+
+export type MatchRow = Awaited<ReturnType<ReturnType<typeof selectMatches>["execute"]>>[number]
+export const toApiMatch = (r: MatchRow) => ({ ...r.match, homeTeam: r.home, awayTeam: r.away })
 
 async function loadMatch(db: DB, id: string) {
   const [row] = await selectMatches(db).where(eq(match.id, id)).limit(1)
@@ -331,17 +334,26 @@ matches.post("/:id/start", requireUser, async (c) => {
 matches.post(
   "/:id/result",
   requireUser,
-  zValidator("json", z.object({ homeScore: z.number().int().min(0).max(99), awayScore: z.number().int().min(0).max(99) })),
+  zValidator(
+    "json",
+    z.object({
+      homeScore: z.number().int().min(0).max(99),
+      awayScore: z.number().int().min(0).max(99),
+      // If you manage both teams, say which one you are reporting for.
+      teamId: z.string().optional(),
+    }),
+  ),
   async (c) => {
     const db = getDb(c.env.DB)
     const userId = c.var.user!.id
     const m = await loadMatch(db, c.req.param("id"))
     assertStatus(m, ["scheduled", "live", "disputed"], "report a result for")
     if (m.status === "scheduled" && Date.now() < m.kickoffAt.getTime()) throw conflict("The match hasn't kicked off yet")
-    const side = await sideFor(db, m, userId)
+    const { homeScore, awayScore, teamId: asTeam } = c.req.valid("json")
+    let side = await sideFor(db, m, userId)
+    if (asTeam && m.awayTeamId === asTeam && (await canManageTeam(db, asTeam, userId))) side = "away"
     if (!side) throw forbidden()
 
-    const { homeScore, awayScore } = c.req.valid("json")
     const report =
       side === "home"
         ? { homeReportHome: homeScore, homeReportAway: awayScore }
