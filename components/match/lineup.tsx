@@ -1,7 +1,8 @@
 "use client"
 
-import { motion } from "framer-motion"
-import { Crown } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
+import { Check, ChevronDown, Crown } from "lucide-react"
 import { type Player, POSITION_LABEL, positionGroup, type PositionGroup, type TeamSummary } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 import { TeamCrest, teamColor } from "./team-crest"
@@ -143,18 +144,31 @@ export function PitchLineup({
 }
 
 /** Full squad list grouped by position. */
-export function SquadList({ team, players, format }: { team: TeamSummary; players: Player[]; format: string }) {
+export function SquadList({
+  team,
+  players,
+  format,
+  header,
+}: {
+  team: TeamSummary
+  players: Player[]
+  format: string
+  /** Replaces the default team header (used by SquadSwitcher). */
+  header?: React.ReactNode
+}) {
   const { starters } = pickStarters(players, format)
   const color = teamColor(team)
   return (
     <div className="rounded-3xl border bg-card">
-      <div className="flex items-center gap-3 border-b p-5">
-        <TeamCrest team={team} className="h-10 w-10" />
-        <div>
-          <p className="font-display text-lg font-bold">{team.name}</p>
-          <p className="text-xs text-muted-foreground">{players.length} players</p>
+      {header ?? (
+        <div className="flex items-center gap-3 border-b p-5">
+          <TeamCrest team={team} className="h-10 w-10" />
+          <div>
+            <p className="font-display text-lg font-bold">{team.name}</p>
+            <p className="text-xs text-muted-foreground">{players.length} players</p>
+          </div>
         </div>
-      </div>
+      )}
       {players.length === 0 ? (
         <p className="p-5 text-sm text-muted-foreground">No players added yet.</p>
       ) : (
@@ -211,5 +225,115 @@ export function SquadList({ team, players, format }: { team: TeamSummary; player
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Squad list with a team picker in its header: click the team name to switch
+ * between the home and away squads (used beside the pitch view).
+ */
+export function SquadSwitcher({
+  home,
+  away,
+  homePlayers,
+  awayPlayers,
+  format,
+}: {
+  home: TeamSummary
+  away: TeamSummary | null
+  homePlayers: Player[]
+  awayPlayers: Player[]
+  format: string
+}) {
+  const [side, setSide] = useState<"home" | "away">("home")
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const options = [
+    { side: "home" as const, team: home, players: homePlayers, label: "Home" },
+    ...(away ? [{ side: "away" as const, team: away, players: awayPlayers, label: "Away" }] : []),
+  ]
+  const current = options.find((o) => o.side === side) ?? options[0]
+
+  // close on outside click / Escape
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    document.addEventListener("mousedown", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  const header = (
+    <div ref={ref} className="relative border-b p-3">
+      <button
+        type="button"
+        onClick={() => options.length > 1 && setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={cn(
+          "flex w-full items-center gap-3 rounded-2xl p-2 text-left transition-colors",
+          options.length > 1 && "hover:bg-muted",
+        )}
+      >
+        <TeamCrest team={current.team} className="h-10 w-10" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-lg font-bold">{current.team.name}</span>
+          <span className="text-xs text-muted-foreground">
+            {current.label} · {current.players.length} players
+          </span>
+        </span>
+        {options.length > 1 && (
+          <span className="flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold text-muted-foreground">
+            Switch team
+            <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+          </span>
+        )}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            role="listbox"
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="absolute inset-x-3 top-full z-30 mt-1 overflow-hidden rounded-2xl border bg-popover p-1.5 shadow-xl"
+          >
+            {options.map((o) => (
+              <li key={o.side}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.side === current.side}
+                  onClick={() => (setSide(o.side), setOpen(false))}
+                  className={cn("flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-muted", o.side === current.side && "bg-muted")}
+                >
+                  <TeamCrest team={o.team} className="h-8 w-8" />
+                  <span className="flex-1">
+                    <span className="block text-sm font-semibold">{o.team.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {o.label} · {o.players.length} players
+                    </span>
+                  </span>
+                  {o.side === current.side && <Check className="h-4 w-4 text-turf" />}
+                </button>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div key={current.side} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
+        <SquadList team={current.team} players={current.players} format={format} header={header} />
+      </motion.div>
+    </AnimatePresence>
   )
 }
