@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowLeft, Crown, Loader2, Pencil, Swords, UserPlus } from "lucide-react"
+import { ArrowLeft, Crown, Loader2, Pencil, Shield, Swords, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { AppPage } from "@/components/app/app-page"
 import { Field, fieldClass, Panel, PrimaryButton } from "@/components/app/page-header"
@@ -30,11 +30,21 @@ import { cn } from "@/lib/utils"
 
 const GROUPS = ["Goalkeepers", "Defenders", "Midfielders", "Forwards"] as const
 
-function AddPlayer({ teamId, onAdded }: { teamId: string; onAdded: () => void }) {
+function AddPlayer({
+  teamId,
+  hasCaptain,
+  currentViceCaptain,
+  onAdded,
+}: {
+  teamId: string
+  hasCaptain: boolean
+  currentViceCaptain?: Player
+  onAdded: () => void
+}) {
   const [name, setName] = useState("")
   const [position, setPosition] = useState("CM")
   const [num, setNum] = useState("")
-  const [captain, setCaptain] = useState(false)
+  const [assignRole, setAssignRole] = useState(false)
   const [busy, setBusy] = useState(false)
   return (
     <form
@@ -42,11 +52,16 @@ function AddPlayer({ teamId, onAdded }: { teamId: string; onAdded: () => void })
         e.preventDefault()
         setBusy(true)
         try {
-          await post(`/teams/${teamId}/players`, { name, position, jerseyNumber: num ? Number(num) : undefined, isCaptain: captain })
+          await post(`/teams/${teamId}/players`, {
+            name,
+            position,
+            jerseyNumber: num ? Number(num) : undefined,
+            ...(hasCaptain ? { isViceCaptain: assignRole } : { isCaptain: assignRole }),
+          })
           toast.success(`${name} added`)
           setName("")
           setNum("")
-          setCaptain(false)
+          setAssignRole(false)
           onAdded()
         } catch (err) {
           toast.error(err instanceof Error ? err.message : "Couldn't add player")
@@ -75,7 +90,15 @@ function AddPlayer({ teamId, onAdded }: { teamId: string; onAdded: () => void })
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Add
       </PrimaryButton>
       <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-4">
-        <input type="checkbox" checked={captain} onChange={(e) => setCaptain(e.target.checked)} className="h-4 w-4 accent-lime" /> Team captain
+        <input type="checkbox" checked={assignRole} onChange={(e) => setAssignRole(e.target.checked)} className="h-4 w-4 accent-lime" />
+        {hasCaptain ? (
+          <span>
+            Vice captain
+            {currentViceCaptain && <span className="ml-1 text-xs opacity-70">(replaces {currentViceCaptain.name})</span>}
+          </span>
+        ) : (
+          "Team captain"
+        )}
       </label>
     </form>
   )
@@ -93,14 +116,27 @@ export default function TeamPage() {
 
   const [editing, setEditing] = useState<Player | null>(null)
   const captain = t?.players.find((p) => p.isCaptain)
+  const viceCaptain = t?.players.find((p) => p.isViceCaptain)
 
   async function makeCaptain(p: Player) {
     try {
       await patch(`/teams/${id}/players/${p.id}`, { isCaptain: true })
-      toast.success(`${p.name} is now captain`)
+      toast.success(
+        captain && captain.id !== p.id ? `${p.name} is now captain · ${captain.name} is vice captain` : `${p.name} is now captain`,
+      )
       team.reload()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't update captain")
+    }
+  }
+
+  async function makeViceCaptain(p: Player) {
+    try {
+      await patch(`/teams/${id}/players/${p.id}`, { isViceCaptain: true })
+      toast.success(`${p.name} is now vice captain`)
+      team.reload()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't update vice captain")
     }
   }
 
@@ -164,25 +200,43 @@ export default function TeamPage() {
             <div className="space-y-6">
               {canManage && (
                 <Panel title="Add a player">
-                  <AddPlayer teamId={t.id} onAdded={team.reload} />
+                  <AddPlayer teamId={t.id} hasCaptain={!!captain} currentViceCaptain={viceCaptain} onAdded={team.reload} />
                 </Panel>
               )}
               <Panel
                 title={`Squad · ${t.players.length}`}
                 action={canManage && t.players.length > 0 ? <span className="text-xs text-muted-foreground">Tap a player to edit</span> : undefined}
               >
-                {captain && (
-                  <div className="mb-5 flex items-center gap-3 rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/15 to-transparent p-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400 text-pitch-night">
-                      <Crown className="h-5 w-5" />
-                    </span>
-                    <span className="flex-1">
-                      <span className="block text-[11px] font-bold uppercase tracking-widest text-amber-600">Captain</span>
-                      <span className="font-semibold">
-                        {captain.name}
-                        {captain.jerseyNumber != null && <span className="text-muted-foreground"> · #{captain.jerseyNumber}</span>}
-                      </span>
-                    </span>
+                {(captain || viceCaptain) && (
+                  <div className={cn("mb-5 grid gap-2.5", captain && viceCaptain && "sm:grid-cols-2")}>
+                    {captain && (
+                      <div className="flex items-center gap-3 rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/15 to-transparent p-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-pitch-night">
+                          <Crown className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-bold uppercase tracking-widest text-amber-600">Captain</span>
+                          <span className="block truncate font-semibold">
+                            {captain.name}
+                            {captain.jerseyNumber != null && <span className="text-muted-foreground"> · #{captain.jerseyNumber}</span>}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                    {viceCaptain && (
+                      <div className="flex items-center gap-3 rounded-2xl border border-sky-400/40 bg-gradient-to-r from-sky-400/15 to-transparent p-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-400 text-pitch-night">
+                          <Shield className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-bold uppercase tracking-widest text-sky-600 dark:text-sky-400">Vice captain</span>
+                          <span className="block truncate font-semibold">
+                            {viceCaptain.name}
+                            {viceCaptain.jerseyNumber != null && <span className="text-muted-foreground"> · #{viceCaptain.jerseyNumber}</span>}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
                 {t.players.length === 0 && <p className="text-sm text-muted-foreground">No players yet{canManage ? " — add your first above." : "."}</p>}
@@ -210,12 +264,16 @@ export default function TeamPage() {
                                   "group relative flex items-center gap-3 rounded-2xl border p-3 transition-all",
                                   canManage && "cursor-pointer hover:-translate-y-0.5 hover:border-lime hover:shadow-md",
                                   p.isCaptain && "border-amber-400/60 bg-amber-400/[0.06]",
+                                  !p.isCaptain && p.isViceCaptain && "border-sky-400/60 bg-sky-400/[0.06]",
                                 )}
                               >
                                 <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-extrabold text-white" style={{ background: teamColor(t) }}>
                                   {p.jerseyNumber ?? "–"}
                                   {p.isCaptain && (
                                     <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-[10px] font-black text-pitch-night ring-2 ring-card">C</span>
+                                  )}
+                                  {!p.isCaptain && p.isViceCaptain && (
+                                    <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-sky-400 text-[9px] font-black text-pitch-night ring-2 ring-card">VC</span>
                                   )}
                                 </span>
                                 <span className="min-w-0 flex-1">
@@ -229,10 +287,20 @@ export default function TeamPage() {
                                       <button
                                         onClick={(e) => (e.stopPropagation(), makeCaptain(p))}
                                         className="rounded-lg p-1.5 text-muted-foreground hover:bg-amber-400/15 hover:text-amber-600"
-                                        title="Make captain"
+                                        title={captain ? `Make captain (${captain.name} becomes vice captain)` : "Make captain"}
                                         aria-label={`Make ${p.name} captain`}
                                       >
                                         <Crown className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {!p.isCaptain && !p.isViceCaptain && (
+                                      <button
+                                        onClick={(e) => (e.stopPropagation(), makeViceCaptain(p))}
+                                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-sky-400/15 hover:text-sky-600"
+                                        title="Make vice captain"
+                                        aria-label={`Make ${p.name} vice captain`}
+                                      >
+                                        <Shield className="h-4 w-4" />
                                       </button>
                                     )}
                                     <span className="rounded-lg p-1.5 text-muted-foreground" aria-hidden>
@@ -290,6 +358,7 @@ export default function TeamPage() {
           player={editing}
           color={teamColor(t)}
           currentCaptain={captain}
+          currentViceCaptain={viceCaptain}
           onClose={() => setEditing(null)}
           onSaved={team.reload}
         />
