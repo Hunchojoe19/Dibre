@@ -1,7 +1,7 @@
 # Dibre API
 
 Backend for Dibre: accounts (email + Google), teams, and matches between two teams.
-Runs on **Cloudflare Workers** with **Hono**, **Better Auth** and a **D1** (SQLite) database via **Drizzle**.
+Runs on **Cloudflare Workers** with **Hono** and a **D1** (SQLite) database via **Drizzle**. Sign-in is **Firebase Authentication**: the web app sends the Firebase ID token as `Authorization: Bearer …` and the API verifies it (see `src/lib/firebase.ts`).
 
 ## Run locally (two terminals)
 
@@ -19,27 +19,8 @@ npm run dev                          # http://localhost:3000
 
 The web app calls the API on port 8787 of whatever host you opened it on (override with
 `NEXT_PUBLIC_API_URL`). In development the API accepts the web app on any localhost port.
-Re-run `npm run setup` any time to reset the demo data. Google sign-in only works once
-`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are in `.dev.vars` (see below); email sign-up works without them.
-
-## Google sign-in setup
-
-1. In Google Cloud Console create a **new project** for Dibre (e.g. `dibre-prod`) and link it to the
-   existing billing account. Keeping Dibre separate from sportsdey gives it its own consent screen
-   (Dibre name + logo) and its own users.
-2. *APIs & Services → OAuth consent screen*: app name **Dibre**, upload `public/brand/dibre-icon.svg`
-   (as PNG), add your domain.
-3. *Credentials → Create OAuth client ID → Web application*:
-   - Authorised JavaScript origins: `http://localhost:3000`, `https://dibre.app`
-   - Authorised redirect URIs: `http://localhost:8787/auth/callback/google`,
-     `https://api.dibre.app/auth/callback/google`
-4. Put the client ID/secret in `.dev.vars` locally, and for deployed envs:
-   `npx wrangler secret put GOOGLE_CLIENT_ID --env production` (same for `GOOGLE_CLIENT_SECRET`,
-   `BETTER_AUTH_SECRET`).
-
-> `dibre.app` / `api.dibre.app` in `wrangler.jsonc` are placeholders — swap in the real domains.
-> The web app and API should share a parent domain (e.g. `dibre.app` + `api.dibre.app`) so the
-> session cookie (`COOKIE_DOMAIN`) works for both.
+Re-run `npm run setup` any time to reset the demo data. `.dev.vars` needs `FIREBASE_PROJECT_ID`
+(your Firebase project) — see `../DEPLOY.md` for the Firebase setup and the optional Auth emulator.
 
 ## Deploy
 
@@ -54,9 +35,14 @@ Schema changes: edit `src/db/schema.ts`, then `npm run db:generate` and apply th
 
 ## API
 
-Auth (Better Auth, under `/auth`): `POST /auth/sign-up/email`, `POST /auth/sign-in/email`,
-`POST /auth/sign-in/social` `{ provider: "google", callbackURL }`, `GET /auth/get-session`,
-`POST /auth/sign-out`. Sessions use a cookie; native/mobile clients can send `Authorization: Bearer <token>`.
+Auth: sign-in happens in the browser with Firebase. Send `Authorization: Bearer <Firebase ID token>`
+on every request; the first authenticated call creates the Dibre user (or links a seeded user with the
+same email when Firebase has verified it).
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/me` | signed in | Current Dibre user |
+| PATCH | `/me` | signed in | Update `{ name }` |
 
 | Method | Path | Who | What |
 |---|---|---|---|
