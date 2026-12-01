@@ -8,7 +8,7 @@ import type { AppEnv } from "../env"
 import { type DB, getDb } from "../lib/db"
 import { badRequest, conflict, forbidden, newId, notFound } from "../lib/http"
 import { requireUser } from "../lib/session"
-import { canManageTeam } from "./teams"
+import { canManageTeam, squadsFor } from "./teams"
 
 type Match = typeof match.$inferSelect
 
@@ -26,6 +26,10 @@ function selectMatches(db: DB) {
         shortName: homeTeam.shortName,
         logoUrl: homeTeam.logoUrl,
         primaryColor: homeTeam.primaryColor,
+        city: homeTeam.city,
+        wins: homeTeam.wins,
+        draws: homeTeam.draws,
+        losses: homeTeam.losses,
       },
       away: {
         id: awayTeam.id,
@@ -33,6 +37,10 @@ function selectMatches(db: DB) {
         shortName: awayTeam.shortName,
         logoUrl: awayTeam.logoUrl,
         primaryColor: awayTeam.primaryColor,
+        city: awayTeam.city,
+        wins: awayTeam.wins,
+        draws: awayTeam.draws,
+        losses: awayTeam.losses,
       },
     })
     .from(match)
@@ -149,7 +157,14 @@ matches.get("/:id", async (c) => {
     where: eq(matchEvent.matchId, m.id),
     orderBy: asc(matchEvent.createdAt),
   })
-  return c.json({ data: { ...m, events } })
+  const squads = await squadsFor(db, [m.homeTeamId, ...(m.awayTeamId ? [m.awayTeamId] : [])])
+  return c.json({
+    data: {
+      ...m,
+      events,
+      lineups: { home: squads[m.homeTeamId] ?? [], away: m.awayTeamId ? (squads[m.awayTeamId] ?? []) : [] },
+    },
+  })
 })
 
 // ---------------------------------------------------------------------------
