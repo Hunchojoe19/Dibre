@@ -8,7 +8,7 @@
   "vars": {
     "NODE_ENV": "development",
     // Your Firebase project ID (Firebase console → Project settings). Not a secret.
-    "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+    "FIREBASE_PROJECT_ID": "dibre-sports",
     "FRONTEND_URL": "http://localhost:3000",
     "CORS_ORIGIN": "http://localhost:3000"
   },
@@ -28,7 +28,7 @@
       "name": "dibre-api-staging",
       "vars": {
         "NODE_ENV": "staging",
-        "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+        "FIREBASE_PROJECT_ID": "dibre-sports",
         "FRONTEND_URL": "https://staging.dibre.app",
         "CORS_ORIGIN": "https://staging.dibre.app"
       },
@@ -49,7 +49,7 @@
       // "routes": [{ "pattern": "api.dibre.app", "custom_domain": true }],
       "vars": {
         "NODE_ENV": "production",
-        "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+        "FIREBASE_PROJECT_ID": "dibre-sports",
         "FRONTEND_URL": "https://dibre.app",
         // Add Vercel preview URLs with a wildcard, e.g. "https://dibre-*-yourname.vercel.app"
         "CORS_ORIGIN": "https://dibre.app,https://www.dibre.app"
