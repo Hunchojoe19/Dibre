@@ -6,13 +6,13 @@ import { useParams } from "next/navigation"
 import { motion } from "framer-motion"
 import { format } from "date-fns"
 import { ArrowLeft, CalendarDays, Clock, LayoutGrid, ListOrdered, MapPin, Users } from "lucide-react"
-import { StickyNavbar } from "@/components/sticky-navbar"
-import { FooterSection } from "@/components/sections/footer-section"
+import { AppPage } from "@/components/app/app-page"
+import { MatchActions } from "@/components/match/match-actions"
 import { ApiProblem } from "@/components/match/api-down"
 import { PitchLineup, SquadList } from "@/components/match/lineup"
 import { liveMinute, StatusBadge } from "@/components/match/status-badge"
 import { TeamCrest, teamColor } from "@/components/match/team-crest"
-import { type ApiMatchDetail, type TeamSummary, useApi } from "@/lib/dibre-api"
+import { type ApiMatchDetail, type TeamSummary, useApi, useMyTeams, useSignedIn } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 
 const EVENT_LABEL: Record<string, string> = {
@@ -60,12 +60,13 @@ export default function MatchDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { data, error, loading, reload } = useApi<{ data: ApiMatchDetail }>(`/matches/${id}`)
   const [view, setView] = useState<"pitch" | "list">("pitch")
+  const { signedIn } = useSignedIn()
+  const mine = useMyTeams()
   const m = data?.data
   const hasScore = m && m.homeScore != null && ["live", "completed", "disputed"].includes(m.status)
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30">
-      <StickyNavbar />
+    <AppPage>
 
       <section className="noise relative overflow-hidden bg-pitch-night pb-16 pt-28 text-white">
         {m && (
@@ -139,6 +140,10 @@ export default function MatchDetailPage() {
 
         {m && (
           <>
+            <div className="mb-12">
+              <h2 className="mb-3 font-display text-lg font-bold">Match actions</h2>
+              <MatchActions match={m} myTeams={mine.teams} signedIn={signedIn} onChanged={reload} />
+            </div>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="font-display text-3xl font-extrabold tracking-tight">Line-ups</h2>
@@ -206,7 +211,6 @@ export default function MatchDetailPage() {
           </>
         )}
       </main>
-      <FooterSection />
-    </div>
+    </AppPage>
   )
 }
