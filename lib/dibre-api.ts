@@ -26,6 +26,7 @@ export interface Player {
   jerseyNumber: number | null
   photoUrl: string | null
   isCaptain: boolean
+  isViceCaptain: boolean
 }
 
 export interface MatchEvent {
