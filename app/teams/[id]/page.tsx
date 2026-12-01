@@ -240,7 +240,7 @@ export default function TeamPage() {
                   </div>
                 )}
                 {/* Fixed-height, scrollable squad list so the card doesn't grow with the roster */}
-                <div className="-mx-2 h-[30rem] space-y-5 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
+                <div className="-mx-2 h-[30rem] space-y-5 overflow-y-auto overscroll-contain px-2 pb-2 pretty-scroll">
                   {t.players.length === 0 && (
                     <p className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
                       No players yet{canManage ? " — add your first above." : "."}
