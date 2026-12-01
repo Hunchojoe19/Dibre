@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <rect width="100" height="100" rx="24" fill="#FFFFFF"/>
+  
+    <defs>
+      <clipPath id="L"><polygon points="0,0 58,0 44,44 58,56 42,100 0,100"/></clipPath>
+      <clipPath id="R"><polygon points="58,0 100,0 100,100 42,100 58,56 44,44"/></clipPath>
+    </defs>
+    <circle cx="50" cy="50" r="42" fill="#16A34A" clip-path="url(#L)"/>
+    <circle cx="50" cy="50" r="42" fill="#0A1020" clip-path="url(#R)"/>
+    <polyline points="58,2 44,44 58,56 42,98" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="miter"/>
+</svg>
