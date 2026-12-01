@@ -1,5 +1,6 @@
 "use client"
 
+import { RequireAuth } from "@/components/auth/require-auth"
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -240,7 +241,7 @@ function ChallengeForm() {
   )
 }
 
-export default function CreateMatchPage() {
+function CreateMatchPageContent() {
   return (
     <AppPage>
       <PageHeader eyebrow="New match" title="Challenge a team" subtitle="Pick your side, choose an opponent, and agree a time and place." />
@@ -250,5 +251,13 @@ export default function CreateMatchPage() {
         </Suspense>
       </main>
     </AppPage>
+  )
+}
+
+export default function CreateMatchPage() {
+  return (
+    <RequireAuth>
+      <CreateMatchPageContent />
+    </RequireAuth>
   )
 }
