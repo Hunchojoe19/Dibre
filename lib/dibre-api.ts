@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { API_MISSING_MESSAGE, apiConfigured, apiUrl, REQUEST_TIMEOUT_MS } from "./auth-client"
+import { getIdToken } from "./firebase"
 import { useAuthStore } from "./auth-store"
 
 export type MatchStatus = "open" | "pending" | "scheduled" | "live" | "completed" | "disputed" | "declined" | "cancelled"
@@ -69,8 +70,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
+export async function api<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  const token = await getIdToken(retried)
   let res: Response
   try {
     if (!apiConfigured()) throw new Error("not-configured")
@@ -87,6 +88,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (e) {
     throw networkError(e)
   }
+  // Token expired between refreshes: get a brand-new one and retry once
+  if (res.status === 401 && token && !retried) return api<T>(path, init, true)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) throw new ApiError(body.error || `Request failed (${res.status})`, res.status)
   return body as T
@@ -257,7 +260,7 @@ export function useMyTeams() {
 
 /** Upload a file as multipart/form-data (field "file"). */
 export async function uploadFile<T>(path: string, file: Blob, filename = "upload") {
-  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
+  const token = await getIdToken()
   const form = new FormData()
   form.append("file", file, filename)
   let res: Response
