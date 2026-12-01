@@ -35,10 +35,10 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  // Redirect authenticated users away from auth pages
-  if (isAuthPage && token) {
-    return NextResponse.redirect(new URL("/dashboard", request.url))
-  }
+  // Note: we don't bounce /login or /signup to the dashboard here. The auth_token
+  // cookie can be stale (signed out of Firebase, expired token), which used to send
+  // people to the dashboard instead of the login form. The pages check the real
+  // Firebase session themselves.
 
   // Protect API routes (except auth and public routes)
   if (request.nextUrl.pathname.startsWith("/api") && !isApiAuthRoute && !isPublicApiRoute) {
