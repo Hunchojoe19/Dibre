@@ -2,7 +2,7 @@
 
 import { PlugZap, RefreshCw } from "lucide-react"
 import type { ApiError } from "@/lib/dibre-api"
-import { apiUrl } from "@/lib/auth-client"
+import { apiUrl, isLocalHost } from "@/lib/auth-client"
 
 /** Friendly panel shown when the backend isn't running / reachable. */
 export function ApiProblem({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
@@ -11,11 +11,11 @@ export function ApiProblem({ error, onRetry }: { error: ApiError; onRetry: () =>
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-500">
         <PlugZap className="h-7 w-7" />
       </div>
-      <h2 className="mt-5 font-display text-2xl font-bold">{error.unreachable ? "The Dibre API isn't running" : "Something went wrong"}</h2>
-      {error.unreachable ? (
+      <h2 className="mt-5 font-display text-2xl font-bold">{error.unreachable ? "Can't reach the Dibre API" : "Something went wrong"}</h2>
+      {error.unreachable && typeof window !== "undefined" && isLocalHost(window.location.hostname) ? (
         <>
           <p className="mt-2 text-muted-foreground">
-            This page loads matches from <code className="rounded bg-muted px-1.5 py-0.5 text-sm">{apiUrl()}</code>. Start it in a second
+            This page loads data from <code className="rounded bg-muted px-1.5 py-0.5 text-sm">{apiUrl()}</code>. Start it in a second
             terminal:
           </p>
           <pre className="mt-5 overflow-x-auto rounded-2xl bg-pitch-night p-4 text-left text-sm text-lime">
