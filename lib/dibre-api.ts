@@ -243,13 +243,20 @@ export const MANAGER_ROLES = ["captain", "manager"]
 export const FORMATS = ["5-a-side", "6-a-side", "7-a-side", "9-a-side", "11-a-side"] as const
 export const POSITIONS = Object.keys(POSITION_LABEL)
 
-/** Signed-in state that is safe to use during hydration. */
+/**
+ * Signed-in state that is safe to use during hydration.
+ * - `ready`: Firebase has confirmed whether someone is signed in (don't show
+ *   signed-out UI or redirect before this, or signed-in users see a flash).
+ * - `signedIn`: there is a signed-in user (known from the remembered session
+ *   straight away, then confirmed by Firebase).
+ */
 export function useSignedIn() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const authed = useAuthStore((s) => s.isAuthenticated)
+  const authChecked = useAuthStore((s) => s.authChecked)
   const user = useAuthStore((s) => s.user)
-  return { ready: mounted, signedIn: mounted && authed, user: mounted ? user : null }
+  return { ready: mounted && authChecked, signedIn: mounted && authed, user: mounted ? user : null }
 }
 
 export function useMyTeams() {
