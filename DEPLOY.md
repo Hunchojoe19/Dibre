@@ -19,12 +19,14 @@ cookies to share, so **the website and API can live on different domains** — `
    (Google Analytics is optional). You can attach it to the same Google Cloud billing account as
    sportsdey, but the free Spark plan is enough for Authentication.
 2. **Build → Authentication → Get started → Sign-in method**: enable **Google** (pick a support email)
-   and **Email/Password**.
-3. **Authentication → Settings → Authorised domains**: add `localhost` (there by default), your Vercel
-   domain (e.g. `dibre.vercel.app`) and your own domain (`dibre.app`) when you have it.
+   and **Email/Password** — and inside Email/Password also switch on **Email link (passwordless sign-in)**.
+3. **Authentication → Settings → Authorised domains**: add `localhost` (projects created after April 2025
+   don't include it by default), your Vercel domain (e.g. `dibre.vercel.app`) and your own domain
+   (`dibre.app`) when you have it. Google sign-in and email links only work on domains listed here.
 4. **Project settings (⚙) → General → Your apps → Web app (`</>`)** → register "Dibre web". Copy the
    `firebaseConfig` values — `apiKey`, `authDomain`, `projectId`, `appId`. They are public by design.
-5. (Optional) **Authentication → Templates**: set the app name to *Dibre* for password-reset emails.
+5. (Optional) **Authentication → Templates**: set the app name to *Dibre* for password-reset and
+   sign-in-link emails.
    **Project settings → General → Public-facing name**: *Dibre* (shown on the Google account chooser).
 
 ### Local development
