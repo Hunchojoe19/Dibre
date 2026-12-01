@@ -4,8 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "framer-motion"
 import { Plus, Search } from "lucide-react"
-import { StickyNavbar } from "@/components/sticky-navbar"
-import { FooterSection } from "@/components/sections/footer-section"
+import { AppPage } from "@/components/app/app-page"
 import { PitchLines } from "@/components/landing/pitch-lines"
 import { MatchCard, MatchCardSkeleton } from "@/components/match/match-card"
 import { ApiProblem } from "@/components/match/api-down"
@@ -72,8 +71,7 @@ export default function MatchesPage() {
   const counts = Object.fromEntries(TABS.map((t) => [t.id, matches.filter(t.match).length]))
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30">
-      <StickyNavbar />
+    <AppPage>
 
       {/* header band */}
       <section className="noise relative overflow-hidden bg-pitch-night pb-24 pt-32 text-white">
@@ -166,7 +164,6 @@ export default function MatchesPage() {
           )}
         </div>
       </main>
-      <FooterSection />
-    </div>
+    </AppPage>
   )
 }
