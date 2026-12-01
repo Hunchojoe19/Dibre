@@ -244,6 +244,8 @@ export const tournament = sqliteTable(
   (t) => [index("tournament_status_idx").on(t.status, t.startDate)],
 )
 
+export const ENTRY_STATUSES = ["pending", "approved", "rejected"] as const
+
 export const tournamentTeam = sqliteTable(
   "tournament_team",
   {
@@ -253,9 +255,14 @@ export const tournamentTeam = sqliteTable(
     teamId: text("team_id")
       .notNull()
       .references(() => team.id, { onDelete: "cascade" }),
+    // Teams the organiser adds are approved straight away; captains apply and wait for approval.
+    status: text("status", { enum: ENTRY_STATUSES }).notNull().default("approved"),
+    message: text("message"),
+    appliedBy: text("applied_by").references(() => user.id),
     joinedAt: integer("joined_at", { mode: "timestamp_ms" })
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
   },
   (t) => [primaryKey({ columns: [t.tournamentId, t.teamId] }), index("tournament_team_team_idx").on(t.teamId)],
 )
