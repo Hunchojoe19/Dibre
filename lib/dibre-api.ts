@@ -244,3 +244,27 @@ export function useMyTeams() {
   const res = useApi<{ data: MyTeam[] }>(signedIn ? "/teams/mine" : null)
   return { ...res, teams: res.data?.data ?? [] }
 }
+
+/** Upload a file as multipart/form-data (field "file"). */
+export async function uploadFile<T>(path: string, file: Blob, filename = "upload") {
+  const token = typeof window !== "undefined" ? localStorage.getItem("auth_token") : null
+  const form = new FormData()
+  form.append("file", file, filename)
+  let res: Response
+  try {
+    res = await fetch(`${apiUrl()}${path}`, {
+      method: "POST",
+      body: form,
+      credentials: "include",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    })
+  } catch {
+    throw new ApiError(`Can't reach the Dibre API at ${apiUrl()}`, 0, true)
+  }
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(body.error || `Upload failed (${res.status})`, res.status)
+  return body as T
+}
+
+export const uploadTeamLogo = (teamId: string, blob: Blob) =>
+  uploadFile<{ data: { logoUrl: string } }>(`/teams/${teamId}/logo`, blob, `logo.${blob.type.split("/")[1] ?? "png"}`)
