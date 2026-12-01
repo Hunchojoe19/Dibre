@@ -178,6 +178,7 @@ export interface AuthStore {
   login: (email: string, password: string) => Promise<boolean>
   register: (email: string, password: string, name: string) => Promise<boolean>
   loginWithGoogle: (redirectTo?: string) => Promise<void>
+  resetPassword: (email: string) => Promise<boolean>
   syncSession: () => Promise<boolean>
   logout: () => Promise<void>
   setUser: (user: User, token: string) => void
