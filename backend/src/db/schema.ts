@@ -133,6 +133,7 @@ export const player = sqliteTable(
     jerseyNumber: integer("jersey_number"),
     photoUrl: text("photo_url"),
     isCaptain: integer("is_captain", { mode: "boolean" }).notNull().default(false),
+    isViceCaptain: integer("is_vice_captain", { mode: "boolean" }).notNull().default(false),
     ...timestamps,
   },
   (t) => [index("player_team_idx").on(t.teamId)],
