@@ -1,0 +1,193 @@
+import { sql } from "drizzle-orm"
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
+
+const timestamps = {
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth tables (email/password + Google)
+// ---------------------------------------------------------------------------
+
+export const user = sqliteTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
+  image: text("image"),
+  role: text("role").notNull().default("user"), // user | organizer | admin
+  ...timestamps,
+})
+
+export const session = sqliteTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    token: text("token").notNull().unique(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+)
+
+export const account = sqliteTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp_ms" }),
+    refreshTokenExpiresAt: integer("refresh_token_expires_at", { mode: "timestamp_ms" }),
+    scope: text("scope"),
+    password: text("password"),
+    ...timestamps,
+  },
+  (t) => [index("account_user_idx").on(t.userId)],
+)
+
+export const verification = sqliteTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  ...timestamps,
+})
+
+// ---------------------------------------------------------------------------
+// Teams
+// ---------------------------------------------------------------------------
+
+export const TEAM_ROLES = ["captain", "manager", "player"] as const
+export type TeamRole = (typeof TEAM_ROLES)[number]
+
+export const team = sqliteTable(
+  "team",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    shortName: text("short_name"),
+    logoUrl: text("logo_url"),
+    city: text("city"),
+    primaryColor: text("primary_color"),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id),
+    wins: integer("wins").notNull().default(0),
+    draws: integer("draws").notNull().default(0),
+    losses: integer("losses").notNull().default(0),
+    goalsFor: integer("goals_for").notNull().default(0),
+    goalsAgainst: integer("goals_against").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("team_name_unique").on(sql`lower(${t.name})`), index("team_owner_idx").on(t.ownerId)],
+)
+
+export const teamMember = sqliteTable(
+  "team_member",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: TEAM_ROLES }).notNull().default("player"),
+    jerseyNumber: integer("jersey_number"),
+    joinedAt: integer("joined_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_member_user_idx").on(t.userId)],
+)
+
+// ---------------------------------------------------------------------------
+// Matches between two teams
+// ---------------------------------------------------------------------------
+
+export const MATCH_STATUSES = [
+  "open", // posted by a team, waiting for any opponent to accept
+  "pending", // challenge sent to a specific team (or a reschedule proposal) awaiting a reply
+  "scheduled", // both teams agreed on time and venue
+  "live",
+  "completed",
+  "disputed", // the two teams reported different scores
+  "declined",
+  "cancelled",
+] as const
+export type MatchStatus = (typeof MATCH_STATUSES)[number]
+
+export const MATCH_FORMATS = ["5-a-side", "6-a-side", "7-a-side", "9-a-side", "11-a-side"] as const
+
+export const match = sqliteTable(
+  "match",
+  {
+    id: text("id").primaryKey(),
+    homeTeamId: text("home_team_id")
+      .notNull()
+      .references(() => team.id),
+    awayTeamId: text("away_team_id").references(() => team.id),
+    status: text("status", { enum: MATCH_STATUSES }).notNull(),
+    // The team that must respond next (accept / decline a challenge or reschedule).
+    awaitingTeamId: text("awaiting_team_id").references(() => team.id),
+    format: text("format", { enum: MATCH_FORMATS }).notNull().default("11-a-side"),
+    kickoffAt: integer("kickoff_at", { mode: "timestamp_ms" }).notNull(),
+    durationMinutes: integer("duration_minutes").notNull().default(90),
+    venue: text("venue").notNull(),
+    notes: text("notes"),
+    // Optional link to a tournament run in the Dibre web app
+    tournamentId: text("tournament_id"),
+    homeScore: integer("home_score"),
+    awayScore: integer("away_score"),
+    // Each side reports the score independently; agreement completes the match.
+    homeReportHome: integer("home_report_home"),
+    homeReportAway: integer("home_report_away"),
+    awayReportHome: integer("away_report_home"),
+    awayReportAway: integer("away_report_away"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("match_home_idx").on(t.homeTeamId),
+    index("match_away_idx").on(t.awayTeamId),
+    index("match_status_kickoff_idx").on(t.status, t.kickoffAt),
+  ],
+)
+
+// Timeline of everything that happened to a match (audit + activity feed)
+export const matchEvent = sqliteTable(
+  "match_event",
+  {
+    id: text("id").primaryKey(),
+    matchId: text("match_id")
+      .notNull()
+      .references(() => match.id, { onDelete: "cascade" }),
+    type: text("type").notNull(), // created | accepted | declined | rescheduled | cancelled | started | score_reported | completed | disputed
+    teamId: text("team_id"),
+    userId: text("user_id").references(() => user.id),
+    data: text("data", { mode: "json" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("match_event_match_idx").on(t.matchId)],
+)
