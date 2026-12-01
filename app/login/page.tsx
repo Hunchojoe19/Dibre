@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
+import { type AuthMethod, EmailLinkForm, MethodToggle } from "@/components/auth/email-link"
 import { useAuthStore } from "@/lib/auth-store"
 import { toast } from "sonner"
 
@@ -20,6 +21,7 @@ function LoginForm() {
   const [form, setForm] = useState({ email: "", password: "" })
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const [method, setMethod] = useState<AuthMethod>("password")
   const googleError = params.get("error") ? "Google sign-in was cancelled or failed. Please try again." : null
 
   useEffect(() => {
@@ -54,6 +56,10 @@ function LoginForm() {
     >
       <GoogleButton onClick={onGoogle} loading={googleLoading} />
       <OrDivider />
+      <MethodToggle value={method} onChange={(m) => (setMethod(m), useAuthStore.setState({ error: null }))} />
+      {method === "link" ? (
+        <EmailLinkForm mode="login" next={next} initialEmail={form.email} />
+      ) : (
       <form onSubmit={onSubmit} className="space-y-4">
         <FormError message={error || googleError} />
         <div className="space-y-2">
@@ -105,6 +111,7 @@ function LoginForm() {
           Sign in
         </button>
       </form>
+      )}
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-6 rounded-2xl border border-dashed p-4">
           <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Demo accounts (local only)</p>
