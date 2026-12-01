@@ -52,7 +52,7 @@
         "FIREBASE_PROJECT_ID": "dibre-sports",
         "FRONTEND_URL": "https://dibre.app",
         // Add Vercel preview URLs with a wildcard, e.g. "https://dibre-*-yourname.vercel.app"
-        "CORS_ORIGIN": "https://dibre.app,https://www.dibre.app"
+        "CORS_ORIGIN": "https://dibre-*-hunchojoe19s-projects.vercel.app,https://dibre.app,https://www.dibre.app"
       },
       "d1_databases": [
         {
