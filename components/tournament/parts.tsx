@@ -61,8 +61,12 @@ export function TournamentCard({ t, index = 0 }: { t: TournamentListItem; index?
               ))}
               {t.teamCount === 0 && <span className="text-xs text-muted-foreground">No teams yet</span>}
             </div>
-            <span className="text-xs font-semibold text-muted-foreground">
+            <span className="text-right text-xs font-semibold text-muted-foreground">
               {t.teamCount}/{t.maxTeams} teams
+              {t.pendingCount > 0 && <span className="block text-amber-600">{t.pendingCount} pending</span>}
+              {t.status === "registration" && t.maxTeams - t.teamCount - t.pendingCount > 0 && (
+                <span className="block text-turf">{t.maxTeams - t.teamCount - t.pendingCount} spots open</span>
+              )}
             </span>
           </div>
           <div>
