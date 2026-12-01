@@ -7,6 +7,48 @@
   .text-balance {
     text-wrap: balance;
   }
+
+  /* Slim, rounded lime scrollbar: subtle at rest, brighter on hover/drag. */
+  .pretty-scroll {
+    scrollbar-gutter: stable;
+  }
+  .pretty-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .pretty-scroll::-webkit-scrollbar-track {
+    margin-block: 6px;
+    border-radius: 9999px;
+    background: transparent;
+  }
+  .pretty-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    background-color: rgb(134 174 14 / 0.25); /* lime-600 */
+    transition: background-color 0.2s;
+  }
+  .pretty-scroll:hover::-webkit-scrollbar-thumb {
+    background-image: linear-gradient(180deg, #dbfa7a, #a8d61a);
+  }
+  .pretty-scroll::-webkit-scrollbar-thumb:hover,
+  .pretty-scroll::-webkit-scrollbar-thumb:active {
+    border-width: 1px;
+    background-image: linear-gradient(180deg, #c6f432, #86ae0e);
+  }
+  .pretty-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  /* Firefox (Chromium ignores ::-webkit-scrollbar once these are set, so scope them) */
+  @supports not selector(::-webkit-scrollbar) {
+    .pretty-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(134 174 14 / 0.35) transparent;
+    }
+    .pretty-scroll:hover {
+      scrollbar-color: #a8d61a transparent;
+    }
+  }
 }
 
 @layer base {
