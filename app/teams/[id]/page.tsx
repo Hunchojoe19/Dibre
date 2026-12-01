@@ -239,14 +239,19 @@ export default function TeamPage() {
                     )}
                   </div>
                 )}
-                {t.players.length === 0 && <p className="text-sm text-muted-foreground">No players yet{canManage ? " — add your first above." : "."}</p>}
-                <div className="space-y-5">
+                {/* Fixed-height, scrollable squad list so the card doesn't grow with the roster */}
+                <div className="-mx-2 h-[30rem] space-y-5 overflow-y-auto overscroll-contain px-2 pb-2 [scrollbar-width:thin]">
+                  {t.players.length === 0 && (
+                    <p className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
+                      No players yet{canManage ? " — add your first above." : "."}
+                    </p>
+                  )}
                   {GROUPS.map((g) => {
                     const list = t.players.filter((p) => positionGroup(p.position) === g)
                     if (!list.length) return null
                     return (
                       <div key={g}>
-                        <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{g}</p>
+                        <p className="sticky top-0 z-10 -mx-2 mb-2 bg-card px-2 py-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{g}</p>
                         <div className="grid gap-2">
                           <AnimatePresence>
                             {list.map((p) => (
