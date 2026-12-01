@@ -3,7 +3,7 @@ import { cors } from "hono/cors"
 import { HTTPException } from "hono/http-exception"
 import { logger } from "hono/logger"
 import { ZodError } from "zod"
-import { allowedOrigins, createAuth, isDev, isLocalOrigin } from "./auth"
+import { allowedOrigins, createAuth, isDev, isLocalOrigin, matchesPattern, originPatterns } from "./auth"
 import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
 import { matches } from "./routes/matches"
@@ -18,6 +18,8 @@ app.use("*", async (c, next) =>
   cors({
     origin: (o) => {
       if (allowedOrigins(c.env).includes(o)) return o
+      // e.g. Vercel preview deployments listed as "https://dibre-*.vercel.app"
+      if (originPatterns(c.env).some((p) => matchesPattern(o, p))) return o
       // During local development accept the web app on any localhost port
       if (isDev(c.env) && isLocalOrigin(o)) return o
       return null
