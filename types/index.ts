@@ -179,6 +179,10 @@ export interface AuthStore {
   register: (email: string, password: string, name: string) => Promise<boolean>
   loginWithGoogle: (redirectTo?: string) => Promise<void>
   resetPassword: (email: string) => Promise<boolean>
+  /** Passwordless: email a one-time sign-in link (optionally with a name for new accounts). */
+  sendSignInLink: (email: string, opts?: { name?: string; next?: string }) => Promise<boolean>
+  /** Finish an email-link sign-in on /auth/email-link. */
+  completeSignInLink: (email: string, link: string) => Promise<boolean>
   syncSession: () => Promise<boolean>
   logout: () => Promise<void>
   setUser: (user: User, token: string) => void
