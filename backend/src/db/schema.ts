@@ -116,6 +116,28 @@ export const teamMember = sqliteTable(
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_member_user_idx").on(t.userId)],
 )
 
+// Squad list. Players don't need a Dibre account (userId is optional).
+export const POSITIONS = ["GK", "RB", "CB", "LB", "RWB", "LWB", "DM", "CM", "AM", "RM", "LM", "RW", "LW", "CF", "ST"] as const
+export type Position = (typeof POSITIONS)[number]
+
+export const player = sqliteTable(
+  "player",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    position: text("position", { enum: POSITIONS }).notNull(),
+    jerseyNumber: integer("jersey_number"),
+    photoUrl: text("photo_url"),
+    isCaptain: integer("is_captain", { mode: "boolean" }).notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [index("player_team_idx").on(t.teamId)],
+)
+
 // ---------------------------------------------------------------------------
 // Matches between two teams
 // ---------------------------------------------------------------------------
