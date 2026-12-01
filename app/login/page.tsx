@@ -17,7 +17,7 @@ function LoginForm() {
   const router = useRouter()
   const params = useSearchParams()
   const next = params.get("next") || "/dashboard"
-  const { login, loginWithGoogle, resetPassword, isLoading, isAuthenticated, error } = useAuthStore()
+  const { login, loginWithGoogle, resetPassword, isLoading, isAuthenticated, authChecked, error } = useAuthStore()
   const [form, setForm] = useState({ email: "", password: "" })
   const [showPassword, setShowPassword] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -25,8 +25,9 @@ function LoginForm() {
   const googleError = params.get("error") ? "Google sign-in was cancelled or failed. Please try again." : null
 
   useEffect(() => {
-    if (isAuthenticated) router.push(next)
-  }, [isAuthenticated, router, next])
+    // Only skip the form when Firebase has confirmed a real session
+    if (authChecked && isAuthenticated) router.replace(next)
+  }, [authChecked, isAuthenticated, router, next])
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
 
