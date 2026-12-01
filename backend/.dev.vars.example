@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev`. In staging/production set these with
+# `wrangler secret put <NAME> --env <env>`.
+BETTER_AUTH_SECRET=generate-with-openssl-rand-base64-32
+GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
