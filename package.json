@@ -6,7 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
-    "start": "next start"
+    "start": "next start",
+    "dev:api": "npm --prefix backend run dev",
+    "setup:api": "npm --prefix backend install && npm --prefix backend run setup"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
