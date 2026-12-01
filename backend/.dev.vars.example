@@ -1,5 +1,8 @@
-# Copy to .dev.vars for `wrangler dev`. In staging/production set these with
-# `wrangler secret put <NAME> --env <env>`.
-BETTER_AUTH_SECRET=generate-with-openssl-rand-base64-32
-GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxx
+# Copy to .dev.vars for `wrangler dev` (overrides wrangler.jsonc vars locally).
+# Your Firebase project ID — Firebase console → Project settings → General.
+FIREBASE_PROJECT_ID=your-firebase-project-id
+
+# Optional: use the Firebase Auth emulator instead of real Firebase (local only).
+# Start it with `npx firebase-tools emulators:start --only auth --project demo-dibre`
+# and set FIREBASE_PROJECT_ID=demo-dibre above.
+# FIREBASE_AUTH_EMULATOR=1
