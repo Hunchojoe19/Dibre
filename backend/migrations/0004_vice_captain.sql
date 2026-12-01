@@ -1,0 +1,1 @@
+ALTER TABLE `player` ADD `is_vice_captain` integer DEFAULT false NOT NULL;
