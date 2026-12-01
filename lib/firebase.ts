@@ -72,6 +72,13 @@ export function firebaseErrorMessage(e: unknown, fallback = "Something went wron
       return "This sign-in method isn't turned on in Firebase (Authentication → Sign-in method)"
     case "auth/unauthorized-domain":
       return "This website's domain isn't authorised in Firebase (Authentication → Settings → Authorised domains)"
+    case "auth/invalid-action-code":
+    case "auth/expired-action-code":
+      return "This sign-in link has expired or was already used — request a new one"
+    case "auth/missing-continue-uri":
+    case "auth/invalid-continue-uri":
+    case "auth/unauthorized-continue-uri":
+      return "This website's domain isn't authorised in Firebase (Authentication → Settings → Authorised domains)"
     case "auth/network-request-failed":
       return "Network problem — check your connection and try again"
     case "auth/configuration-not-found":
