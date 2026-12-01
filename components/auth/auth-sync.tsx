@@ -14,7 +14,22 @@ import { firebaseAuth } from "@/lib/firebase"
 export function AuthSync() {
   useEffect(() => {
     const auth = firebaseAuth()
-    if (!auth) return
+    const done = () => useAuthStore.setState({ authChecked: true })
+    if (!auth) {
+      // Firebase isn't configured: any remembered session is stale
+      if (useAuthStore.getState().isAuthenticated) useAuthStore.getState().logout().finally(done)
+      else done()
+      return
+    }
+    // Reconcile the remembered session with Firebase before pages trust it
+    auth
+      .authStateReady()
+      .then(async () => {
+        const store = useAuthStore.getState()
+        if (!auth.currentUser && store.isAuthenticated) await store.logout()
+        else if (auth.currentUser && !store.isAuthenticated) await store.syncSession()
+      })
+      .finally(done)
     getRedirectResult(auth)
       .then((res) => res && useAuthStore.getState().syncSession())
       .catch(() => {})
