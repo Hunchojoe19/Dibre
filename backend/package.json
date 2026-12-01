@@ -12,7 +12,9 @@
     "db:migrate:staging": "wrangler d1 migrations apply dibre-staging-db --env staging --remote",
     "db:migrate:prod": "wrangler d1 migrations apply dibre-db --env production --remote",
     "typecheck": "tsc --noEmit",
-    "db:seed:local": "wrangler d1 execute dibre-db --local --file=seed/seed.sql"
+    "db:seed:local": "wrangler d1 execute dibre-db --local --file=seed/seed.sql",
+    "db:seed:staging": "wrangler d1 execute dibre-staging-db --env staging --remote --file=seed/seed.sql",
+    "db:seed:prod": "wrangler d1 execute dibre-db --env production --remote --file=seed/seed.sql"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.4.3",
