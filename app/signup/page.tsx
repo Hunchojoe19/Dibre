@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 
 export default function SignupPage() {
   const router = useRouter()
-  const { register, loginWithGoogle, isLoading, isAuthenticated, error } = useAuthStore()
+  const { register, loginWithGoogle, isLoading, isAuthenticated, authChecked, error } = useAuthStore()
   const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" })
   const [showPassword, setShowPassword] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
@@ -23,8 +23,9 @@ export default function SignupPage() {
   const [method, setMethod] = useState<AuthMethod>("password")
 
   useEffect(() => {
-    if (isAuthenticated) router.push("/dashboard")
-  }, [isAuthenticated, router])
+    // Only skip the form when Firebase has confirmed a real session
+    if (authChecked && isAuthenticated) router.replace("/dashboard")
+  }, [authChecked, isAuthenticated, router])
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
 
