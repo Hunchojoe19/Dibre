@@ -1,127 +1,105 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Trophy, Eye, EyeOff } from "lucide-react"
+import { AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
+import { GoogleButton } from "@/components/auth/google-button"
 import { useAuthStore } from "@/lib/auth-store"
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter()
-  const { login, isLoading, isAuthenticated } = useAuthStore()
-
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  })
-  const [error, setError] = useState("")
+  const params = useSearchParams()
+  const next = params.get("next") || "/dashboard"
+  const { login, loginWithGoogle, isLoading, isAuthenticated, error } = useAuthStore()
+  const [form, setForm] = useState({ email: "", password: "" })
   const [showPassword, setShowPassword] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const googleError = params.get("error") ? "Google sign-in was cancelled or failed. Please try again." : null
 
-  // Redirect if already authenticated
   useEffect(() => {
-    if (isAuthenticated) {
-      router.push("/dashboard")
-    }
-  }, [isAuthenticated, router])
+    if (isAuthenticated) router.push(next)
+  }, [isAuthenticated, router, next])
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
+  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (await login(form.email, form.password)) router.push(next)
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError("")
-
-    const success = await login(formData.email, formData.password)
-
-    if (success) {
-      router.push("/dashboard")
-    } else {
-      setError("Invalid email or password")
-    }
+  const onGoogle = async () => {
+    setGoogleLoading(true)
+    await loginWithGoogle(next)
+    setGoogleLoading(false)
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="flex justify-center mb-4">
-            <Trophy className="h-12 w-12 text-blue-600" />
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to manage your teams and matches."
+      footer={
+        <>
+          New to Dibre?{" "}
+          <Link href="/signup" className="font-semibold text-foreground underline-offset-4 hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <GoogleButton onClick={onGoogle} loading={googleLoading} />
+      <OrDivider />
+      <form onSubmit={onSubmit} className="space-y-4">
+        <FormError message={error || googleError} />
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" name="email" type="email" autoComplete="email" value={form.email} onChange={onChange} required placeholder="you@example.com" className="h-12 rounded-xl" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <div className="relative">
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={form.password}
+              onChange={onChange}
+              required
+              placeholder="Your password"
+              className="h-12 rounded-xl pr-12"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-muted-foreground hover:text-foreground"
+              onClick={() => setShowPassword((s) => !s)}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
           </div>
-          <CardTitle className="text-2xl">Welcome Back</CardTitle>
-          <CardDescription>Sign in to your FootballOrg account</CardDescription>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
-            {error && (
-              <div className="bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 p-3 rounded-md text-sm">
-                {error}
-              </div>
-            )}
+        </div>
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-pitch-night font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-10px_rgba(198,244,50,0.6)] disabled:opacity-60 dark:bg-lime dark:text-pitch-night"
+        >
+          {isLoading && !googleLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+          Sign in
+        </button>
+      </form>
+    </AuthShell>
+  )
+}
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleChange}
-                required
-                placeholder="Enter your email"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  value={formData.password}
-                  onChange={handleChange}
-                  required
-                  placeholder="Enter your password"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-
-            <div className="text-sm text-center text-muted-foreground">
-              <p>Test credentials:</p>
-              <p>Admin: admin@footballorg.com / password123</p>
-              <p>Organizer: organizer@footballorg.com / password123</p>
-            </div>
-          </CardContent>
-          <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={isLoading}>
-              {isLoading ? "Signing in..." : "Sign In"}
-            </Button>
-            <div className="text-sm text-center">
-              {"Don't have an account? "}
-              <Link href="/signup" className="text-blue-600 hover:underline">
-                Sign up
-              </Link>
-            </div>
-          </CardFooter>
-        </form>
-      </Card>
-    </div>
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   )
 }
