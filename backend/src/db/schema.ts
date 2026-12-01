@@ -213,3 +213,49 @@ export const matchEvent = sqliteTable(
   },
   (t) => [index("match_event_match_idx").on(t.matchId)],
 )
+
+// ---------------------------------------------------------------------------
+// Tournaments (leagues & cups). Matches link back via match.tournament_id.
+// ---------------------------------------------------------------------------
+
+export const TOURNAMENT_TYPES = ["league", "knockout"] as const
+export const TOURNAMENT_STATUSES = ["registration", "upcoming", "active", "completed", "cancelled"] as const
+
+export const tournament = sqliteTable(
+  "tournament",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    type: text("type", { enum: TOURNAMENT_TYPES }).notNull().default("league"),
+    matchFormat: text("match_format", { enum: MATCH_FORMATS }).notNull().default("11-a-side"),
+    status: text("status", { enum: TOURNAMENT_STATUSES }).notNull().default("registration"),
+    location: text("location"),
+    description: text("description"),
+    prize: text("prize"),
+    maxTeams: integer("max_teams").notNull().default(8),
+    startDate: integer("start_date", { mode: "timestamp_ms" }).notNull(),
+    endDate: integer("end_date", { mode: "timestamp_ms" }),
+    accentColor: text("accent_color"),
+    organizerId: text("organizer_id")
+      .notNull()
+      .references(() => user.id),
+    ...timestamps,
+  },
+  (t) => [index("tournament_status_idx").on(t.status, t.startDate)],
+)
+
+export const tournamentTeam = sqliteTable(
+  "tournament_team",
+  {
+    tournamentId: text("tournament_id")
+      .notNull()
+      .references(() => tournament.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => team.id, { onDelete: "cascade" }),
+    joinedAt: integer("joined_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [primaryKey({ columns: [t.tournamentId, t.teamId] }), index("tournament_team_team_idx").on(t.teamId)],
+)
