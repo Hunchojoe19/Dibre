@@ -1,5 +1,6 @@
 "use client"
 
+import { RequireAuth } from "@/components/auth/require-auth"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils"
 
 const ACCENTS = ["#C6F432", "#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#3B82F6", "#06B6D4", "#10B981"]
 
-export default function CreateTournamentPage() {
+function CreateTournamentPageContent() {
   const router = useRouter()
   const { signedIn, ready } = useSignedIn()
   const teams = useApi<{ data: TeamSummary[] }>("/teams?limit=50")
@@ -194,5 +195,13 @@ export default function CreateTournamentPage() {
         )}
       </main>
     </AppPage>
+  )
+}
+
+export default function CreateTournamentPage() {
+  return (
+    <RequireAuth>
+      <CreateTournamentPageContent />
+    </RequireAuth>
   )
 }
