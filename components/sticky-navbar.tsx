@@ -119,11 +119,14 @@ export function StickyNavbar() {
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const authChecked = useAuthStore((s) => s.authChecked)
   const { scrollYProgress } = useScroll()
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30 })
 
   const onLanding = pathname === "/"
   const authed = mounted && isAuthenticated
+  // Until Firebase answers we don't know if a signed-out visitor is really signed out
+  const known = mounted && (isAuthenticated || authChecked)
   const items = onLanding ? landingItems : authed ? appItems : appItems.filter((i) => i.href !== "/dashboard")
   const section = useActiveSection(
     landingItems.filter((i) => i.section).map((i) => i.section!),
@@ -197,6 +200,8 @@ export function StickyNavbar() {
         <div className="hidden items-center gap-2 md:flex">
           {authed ? (
             <UserMenu />
+          ) : !known ? (
+            <span className="h-10 w-44 animate-pulse rounded-full bg-white/10" aria-hidden />
           ) : (
             <>
               <Link
