@@ -7,6 +7,7 @@ import { allowedOrigins, createAuth, isDev, isLocalOrigin } from "./auth"
 import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
 import { matches } from "./routes/matches"
+import { media } from "./routes/media"
 import { teams } from "./routes/teams"
 import { tournaments } from "./routes/tournaments"
 
@@ -36,6 +37,8 @@ app.use("*", async (c, next) => {
 })
 
 app.get("/", (c) => c.json({ name: "Dibre API", status: "ok" }))
+// Public uploaded files (team logos) — before auth so images load without a session
+app.route("/media", media)
 app.get("/health", (c) => c.json({ ok: true, time: new Date().toISOString() }))
 
 // Better Auth: /auth/sign-up/email, /auth/sign-in/email, /auth/sign-in/social (Google),
