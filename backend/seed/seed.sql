@@ -5,11 +5,9 @@ DELETE FROM tournament WHERE id LIKE 'tr-%';
 DELETE FROM player WHERE team_id LIKE 't-%';
 DELETE FROM team_member WHERE team_id LIKE 't-%';
 DELETE FROM team WHERE id LIKE 't-%';
--- Demo logins (password: password123)
+-- Demo users. To sign in as them, create demo@dibre.local / rival@dibre.local in Firebase (Authentication → Users → Add user); the first sign-in links them.
 INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-demo','Ada Captain','demo@dibre.local',1,'organizer');
 INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-demo2','Rival Captain','rival@dibre.local',1,'organizer');
-INSERT OR REPLACE INTO account (id,account_id,provider_id,user_id,password) VALUES ('a-demo','u-demo','credential','u-demo','2ac89d06dea7ba3a41dadf2dcbe7d81b:a000e4c3db009c7f22425daf281e935b723aaefe031e5273481483a67114f1e4feb53ec3314cca92818a9caf83f6d584270040fce55458e5ea4d08dbf2aa644f');
-INSERT OR REPLACE INTO account (id,account_id,provider_id,user_id,password) VALUES ('a-demo2','u-demo2','credential','u-demo2','2ac89d06dea7ba3a41dadf2dcbe7d81b:a000e4c3db009c7f22425daf281e935b723aaefe031e5273481483a67114f1e4feb53ec3314cca92818a9caf83f6d584270040fce55458e5ea4d08dbf2aa644f');
 INSERT INTO team (id,name,short_name,city,primary_color,owner_id,wins,draws,losses,goals_for,goals_against) VALUES ('t-lkl','Lekki Lions','LKL','Lekki','#F59E0B','u-demo',4,1,0,11,4);
 INSERT INTO team_member (team_id,user_id,role) VALUES ('t-lkl','u-demo','captain');
 INSERT INTO player (id,team_id,name,position,jersey_number,is_captain) VALUES ('p-lkl-0','t-lkl','Chuka Eze','GK',1,0);
