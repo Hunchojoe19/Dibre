@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { DibreLogo } from "@/components/brand/logo"
@@ -16,6 +17,10 @@ export function AuthShell({
   children: React.ReactNode
   footer: React.ReactNode
 }) {
+  // The form appears once the page knows who's signed in, so signed-in visitors
+  // never see it flash before being sent on.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Brand panel */}
@@ -68,11 +73,34 @@ export function AuthShell({
           </Link>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">{title}</h1>
           <p className="mt-2 text-muted-foreground">{subtitle}</p>
-          <div className="mt-8">{children}</div>
+          <div className="mt-8">{mounted ? children : <FormSkeleton />}</div>
           <div className="mt-8 text-center text-sm text-muted-foreground">{footer}</div>
         </motion.div>
       </div>
     </div>
+  )
+}
+
+function FormSkeleton() {
+  return (
+    <div className="space-y-4" aria-hidden>
+      <div className="h-12 animate-pulse rounded-xl bg-muted" />
+      <div className="h-4" />
+      <div className="h-12 animate-pulse rounded-xl bg-muted" />
+      <div className="h-12 animate-pulse rounded-xl bg-muted" />
+      <div className="h-12 animate-pulse rounded-xl bg-muted/70" />
+    </div>
+  )
+}
+
+export function AuthRedirecting({ title = "You're signed in" }: { title?: string }) {
+  return (
+    <AuthShell title={title} subtitle="Taking you to your dashboard…" footer={null}>
+      <div className="flex items-center gap-3 rounded-2xl border bg-muted/30 p-5 text-sm text-muted-foreground">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-lime border-t-transparent" />
+        One moment…
+      </div>
+    </AuthShell>
   )
 }
 
