@@ -1,12 +1,24 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, asc, eq, like, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, like, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
-import { team, teamMember, TEAM_ROLES, user } from "../db/schema"
+import { player, POSITIONS, team, teamMember, TEAM_ROLES, user } from "../db/schema"
 import type { AppEnv } from "../env"
 import { type DB, getDb } from "../lib/db"
 import { badRequest, conflict, forbidden, newId, notFound } from "../lib/http"
 import { requireUser } from "../lib/session"
+
+/** Sort order for a squad list: goalkeepers → defenders → midfielders → forwards. */
+const POSITION_ORDER = Object.fromEntries(POSITIONS.map((p, i) => [p, i]))
+
+export async function squadsFor(db: DB, teamIds: string[]) {
+  if (!teamIds.length) return {}
+  const rows = await db.select().from(player).where(inArray(player.teamId, teamIds))
+  rows.sort((a, b) => POSITION_ORDER[a.position] - POSITION_ORDER[b.position] || (a.jerseyNumber ?? 99) - (b.jerseyNumber ?? 99))
+  const out: Record<string, typeof rows> = {}
+  for (const r of rows) (out[r.teamId] ??= []).push(r)
+  return out
+}
 
 const MANAGER_ROLES = ["captain", "manager"] as const
 
@@ -84,7 +96,8 @@ teams.get("/:id", async (c) => {
     .from(teamMember)
     .innerJoin(user, eq(user.id, teamMember.userId))
     .where(eq(teamMember.teamId, found.id))
-  return c.json({ data: { ...found, members } })
+  const squad = (await squadsFor(db, [found.id]))[found.id] ?? []
+  return c.json({ data: { ...found, members, players: squad } })
 })
 
 teams.post("/", requireUser, zValidator("json", teamInput), async (c) => {
@@ -149,5 +162,61 @@ teams.delete("/:id/members/:userId", requireUser, async (c) => {
   if (!t) throw notFound("Team")
   if (t.ownerId === userId) throw badRequest("The team owner can't be removed")
   await db.delete(teamMember).where(and(eq(teamMember.teamId, teamId), eq(teamMember.userId, userId)))
+  return c.json({ success: true })
+})
+
+// ---------------------------------------------------------------------------
+// Squad (players + positions)
+// ---------------------------------------------------------------------------
+
+const playerInput = z.object({
+  name: z.string().trim().min(2).max(60),
+  position: z.enum(POSITIONS),
+  jerseyNumber: z.number().int().min(0).max(99).optional(),
+  photoUrl: z.string().url().optional(),
+  isCaptain: z.boolean().optional(),
+  userId: z.string().optional(),
+})
+
+teams.get("/:id/players", async (c) => {
+  const db = getDb(c.env.DB)
+  const id = c.req.param("id")
+  return c.json({ data: (await squadsFor(db, [id]))[id] ?? [] })
+})
+
+teams.post("/:id/players", requireUser, zValidator("json", playerInput), async (c) => {
+  const db = getDb(c.env.DB)
+  const teamId = c.req.param("id")
+  if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+  const input = c.req.valid("json")
+  if (input.jerseyNumber != null) {
+    const taken = await db.query.player.findFirst({
+      where: and(eq(player.teamId, teamId), eq(player.jerseyNumber, input.jerseyNumber)),
+    })
+    if (taken) throw conflict(`#${input.jerseyNumber} is already worn by ${taken.name}`)
+  }
+  const id = newId()
+  await db.insert(player).values({ id, teamId, ...input })
+  return c.json({ data: await db.query.player.findFirst({ where: eq(player.id, id) }) }, 201)
+})
+
+teams.patch("/:id/players/:playerId", requireUser, zValidator("json", playerInput.partial()), async (c) => {
+  const db = getDb(c.env.DB)
+  const { id: teamId, playerId } = c.req.param()
+  if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+  await db
+    .update(player)
+    .set({ ...c.req.valid("json"), updatedAt: new Date() })
+    .where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
+  const updated = await db.query.player.findFirst({ where: eq(player.id, playerId) })
+  if (!updated) throw notFound("Player")
+  return c.json({ data: updated })
+})
+
+teams.delete("/:id/players/:playerId", requireUser, async (c) => {
+  const db = getDb(c.env.DB)
+  const { id: teamId, playerId } = c.req.param()
+  if (!(await canManageTeam(db, teamId, c.var.user!.id))) throw forbidden()
+  await db.delete(player).where(and(eq(player.id, playerId), eq(player.teamId, teamId)))
   return c.json({ success: true })
 })
