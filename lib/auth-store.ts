@@ -94,6 +94,7 @@ export const useAuthStore = create<AuthStore>()(
         isAuthenticated: false,
         isLoading: false,
         error: null,
+        authChecked: false,
 
         login: async (email, password) => {
           const problem = setupProblem()
