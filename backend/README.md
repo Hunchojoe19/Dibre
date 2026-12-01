@@ -44,6 +44,7 @@ Re-run `npm run setup` any time to reset the demo data. Google sign-in only work
 ## Deploy
 
 ```bash
+npx wrangler r2 bucket create dibre-media  # team logo storage (dibre-media-staging for staging)
 npx wrangler d1 create dibre-db            # paste the id into wrangler.jsonc (production)
 npm run db:migrate:prod
 npm run deploy
@@ -67,6 +68,9 @@ Auth (Better Auth, under `/auth`): `POST /auth/sign-up/email`, `POST /auth/sign-
 | PATCH | `/teams/:id` | captain/manager | Edit team |
 | POST | `/teams/:id/members` | captain/manager | Add member by email |
 | DELETE | `/teams/:id/members/:userId` | captain/manager or self | Remove / leave |
+| POST | `/teams/:id/logo` | captain/manager | Upload logo (multipart `file`: PNG/JPG/WEBP/GIF, max 2 MB) |
+| DELETE | `/teams/:id/logo` | captain/manager | Remove logo (back to the generated badge) |
+| GET | `/media/*` | anyone | Serves uploaded files (stored in the R2 bucket `MEDIA`) |
 | GET | `/teams/:id/players` | anyone | Squad with positions |
 | POST | `/teams/:id/players` | captain/manager | Add player `{name, position, jerseyNumber?, isCaptain?}` |
 | PATCH/DELETE | `/teams/:id/players/:playerId` | captain/manager | Edit / remove player |
