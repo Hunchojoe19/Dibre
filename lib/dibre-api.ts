@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { apiUrl } from "./auth-client"
+import { useAuthStore } from "./auth-store"
 
 export type MatchStatus = "open" | "pending" | "scheduled" | "live" | "completed" | "disputed" | "declined" | "cancelled"
 
@@ -52,7 +53,7 @@ export interface ApiMatch {
   awayTeam: TeamSummary | null
 }
 
-export interface ApiMatchDetail extends ApiMatch {
+export interface ApiMatchDetail extends ApiMatch, MatchReports {
   events: MatchEvent[]
   lineups: { home: Player[]; away: Player[] }
 }
@@ -139,4 +140,95 @@ export function positionGroup(pos: string): PositionGroup {
   if (["RB", "CB", "LB", "RWB", "LWB"].includes(pos)) return "Defenders"
   if (["DM", "CM", "AM", "RM", "LM"].includes(pos)) return "Midfielders"
   return "Forwards"
+}
+
+// ---------------------------------------------------------------------------
+// Extra types + helpers
+// ---------------------------------------------------------------------------
+
+export interface MatchReports {
+  homeReportHome: number | null
+  homeReportAway: number | null
+  awayReportHome: number | null
+  awayReportAway: number | null
+  homeTeamId: string
+  awayTeamId: string | null
+  tournamentId: string | null
+}
+
+export type MyTeam = TeamSummary & { myRole: "captain" | "manager" | "player" }
+
+export interface TeamDetail extends TeamSummary {
+  ownerId: string
+  goalsFor: number
+  goalsAgainst: number
+  members: { id: string; name: string; image: string | null; role: string; jerseyNumber: number | null }[]
+  players: Player[]
+}
+
+export interface Tournament {
+  id: string
+  name: string
+  type: "league" | "knockout"
+  matchFormat: string
+  status: "registration" | "upcoming" | "active" | "completed" | "cancelled"
+  location: string | null
+  description: string | null
+  prize: string | null
+  maxTeams: number
+  startDate: string
+  endDate: string | null
+  accentColor: string | null
+  organizerId: string
+}
+
+export interface TournamentListItem extends Tournament {
+  teams: TeamSummary[]
+  teamCount: number
+  matchCount: number
+  completedCount: number
+}
+
+export interface StandingRow {
+  position: number
+  team: TeamSummary
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  goalDifference: number
+  points: number
+  form: ("W" | "D" | "L")[]
+}
+
+export interface TournamentDetail extends Tournament {
+  teams: TeamSummary[]
+  matches: (ApiMatch & MatchReports)[]
+  standings: StandingRow[]
+  isOrganizer: boolean
+}
+
+export const post = <T,>(path: string, body?: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(body ?? {}) })
+export const patch = <T,>(path: string, body?: unknown) => api<T>(path, { method: "PATCH", body: JSON.stringify(body ?? {}) })
+export const del = <T,>(path: string) => api<T>(path, { method: "DELETE" })
+
+export const MANAGER_ROLES = ["captain", "manager"]
+export const FORMATS = ["5-a-side", "6-a-side", "7-a-side", "9-a-side", "11-a-side"] as const
+export const POSITIONS = Object.keys(POSITION_LABEL)
+
+/** Signed-in state that is safe to use during hydration. */
+export function useSignedIn() {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const authed = useAuthStore((s) => s.isAuthenticated)
+  const user = useAuthStore((s) => s.user)
+  return { ready: mounted, signedIn: mounted && authed, user: mounted ? user : null }
+}
+
+export function useMyTeams() {
+  const { signedIn } = useSignedIn()
+  const res = useApi<{ data: MyTeam[] }>(signedIn ? "/teams/mine" : null)
+  return { ...res, teams: res.data?.data ?? [] }
 }
