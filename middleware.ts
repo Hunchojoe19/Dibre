@@ -1,8 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server"
 
 export function middleware(request: NextRequest) {
-  const token = request.cookies.get("auth_token")?.value || request.headers.get("authorization")?.replace("Bearer ", "")
+  const token =
+    request.cookies.get("auth_token")?.value ||
+    request.cookies.get("dibre.session_token")?.value ||
+    request.cookies.get("__Secure-dibre.session_token")?.value ||
+    request.headers.get("authorization")?.replace("Bearer ", "")
   const isAuthPage = request.nextUrl.pathname.startsWith("/login") || request.nextUrl.pathname.startsWith("/signup")
+
+  // Google sign-in lands here before we have stored a token
+  if (request.nextUrl.pathname.startsWith("/auth/callback")) {
+    return NextResponse.next()
+  }
   const isApiAuthRoute = request.nextUrl.pathname.startsWith("/api/auth")
   const isPublicApiRoute = request.nextUrl.pathname.startsWith("/api/public")
   const isPublicRoute =
