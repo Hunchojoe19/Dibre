@@ -17,6 +17,9 @@ class TokenManager {
   static setToken(token: string): void {
     if (typeof window !== "undefined") {
       localStorage.setItem(this.TOKEN_KEY, token)
+      // Mirror in a cookie so middleware.ts can protect pages server-side.
+      const secure = window.location.protocol === "https:" ? "; Secure" : ""
+      document.cookie = `${this.TOKEN_KEY}=${encodeURIComponent(token)}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax${secure}`
     }
   }
 
@@ -31,6 +34,7 @@ class TokenManager {
     if (typeof window !== "undefined") {
       localStorage.removeItem(this.TOKEN_KEY)
       localStorage.removeItem(this.USER_KEY)
+      document.cookie = `${this.TOKEN_KEY}=; Path=/; Max-Age=0; SameSite=Lax`
     }
   }
 
