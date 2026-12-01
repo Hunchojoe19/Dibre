@@ -44,10 +44,14 @@
     },
     "production": {
       "name": "dibre-api",
+      // Serve the API on your own domain (the zone must be in this Cloudflare account).
+      // Uncomment once the domain is added to Cloudflare:
+      // "routes": [{ "pattern": "api.dibre.app", "custom_domain": true }],
       "vars": {
         "NODE_ENV": "production",
         "BETTER_AUTH_URL": "https://api.dibre.app",
         "FRONTEND_URL": "https://dibre.app",
+        // Add Vercel preview URLs with a wildcard, e.g. "https://dibre-*-yourname.vercel.app"
         "CORS_ORIGIN": "https://dibre.app,https://www.dibre.app",
         "COOKIE_DOMAIN": "dibre.app"
       },
