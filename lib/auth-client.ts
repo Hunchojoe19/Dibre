@@ -1,6 +1,3 @@
-import { createAuthClient } from "better-auth/react"
-import { inferAdditionalFields } from "better-auth/client/plugins"
-
 /** Give up on API calls that take longer than this, instead of hanging forever. */
 export const REQUEST_TIMEOUT_MS = 15_000
 
@@ -26,18 +23,3 @@ export const API_MISSING_MESSAGE =
   "This site isn't connected to the Dibre API yet. Set NEXT_PUBLIC_API_URL in Vercel to your deployed backend and redeploy."
 
 export const API_URL = apiUrl()
-
-const storedToken = () => (typeof window !== "undefined" ? localStorage.getItem("auth_token") || "" : "")
-
-export const authClient = createAuthClient({
-  baseURL: API_URL || undefined,
-  basePath: "/auth",
-  plugins: [inferAdditionalFields({ user: { role: { type: "string", required: false } } })],
-  fetchOptions: {
-    credentials: "include",
-    timeout: REQUEST_TIMEOUT_MS,
-    // Also send the session token as a Bearer header, so sign-in keeps working
-    // even if the browser blocks the API's cookie.
-    auth: { type: "Bearer", token: storedToken },
-  },
-})
