@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AuthShell, FormError, OrDivider } from "@/components/auth/auth-shell"
 import { GoogleButton } from "@/components/auth/google-button"
+import { type AuthMethod, EmailLinkForm, MethodToggle } from "@/components/auth/email-link"
 import { useAuthStore } from "@/lib/auth-store"
 import { cn } from "@/lib/utils"
 
@@ -19,6 +20,7 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [localError, setLocalError] = useState<string | null>(null)
   const [googleLoading, setGoogleLoading] = useState(false)
+  const [method, setMethod] = useState<AuthMethod>("password")
 
   useEffect(() => {
     if (isAuthenticated) router.push("/dashboard")
@@ -61,6 +63,10 @@ export default function SignupPage() {
     >
       <GoogleButton onClick={onGoogle} loading={googleLoading} label="Sign up with Google" />
       <OrDivider />
+      <MethodToggle value={method} onChange={(m) => (setMethod(m), useAuthStore.setState({ error: null }))} />
+      {method === "link" ? (
+        <EmailLinkForm mode="signup" next={"/dashboard"} initialEmail={form.email} />
+      ) : (
       <form onSubmit={onSubmit} className="space-y-4">
         <FormError message={localError || error} />
         <div className="space-y-2">
@@ -137,6 +143,7 @@ export default function SignupPage() {
           <Link href="/privacy" className="underline underline-offset-2">Privacy Policy</Link>.
         </p>
       </form>
+      )}
     </AuthShell>
   )
 }
