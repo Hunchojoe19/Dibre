@@ -54,6 +54,9 @@ function Dot({ player, color, delay }: { player: Player; color: string; delay: n
         {player.isCaptain && (
           <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-lime text-[9px] font-black text-pitch-night">C</span>
         )}
+        {!player.isCaptain && player.isViceCaptain && (
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-sky-400 text-[8px] font-black text-pitch-night">VC</span>
+        )}
       </span>
       <span className="max-w-full truncate rounded-md bg-black/45 px-1.5 py-px text-[10px] font-semibold text-white backdrop-blur-sm sm:text-[11px]">
         {player.name.split(" ").slice(-1)[0]}
@@ -182,6 +185,11 @@ export function SquadList({ team, players, format }: { team: TeamSummary; player
                         <span className="flex items-center gap-1.5 truncate text-sm font-semibold">
                           {p.name}
                           {p.isCaptain && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Captain" />}
+                          {!p.isCaptain && p.isViceCaptain && (
+                            <span className="rounded bg-sky-400/20 px-1 py-0.5 text-[9px] font-extrabold text-sky-600 dark:text-sky-400" aria-label="Vice captain">
+                              VC
+                            </span>
+                          )}
                         </span>
                         <span className="text-xs text-muted-foreground">{POSITION_LABEL[p.position] ?? p.position}</span>
                       </span>
