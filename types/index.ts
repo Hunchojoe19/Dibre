@@ -9,6 +9,7 @@ export interface User {
   email: string
   name: string
   role: string
+  image?: string
   createdAt?: string
   updatedAt?: string
 }
@@ -171,11 +172,14 @@ export interface AuthStore {
   token: string | null
   isAuthenticated: boolean
   isLoading: boolean
+  error: string | null
 
   // Actions
   login: (email: string, password: string) => Promise<boolean>
   register: (email: string, password: string, name: string) => Promise<boolean>
-  logout: () => void
+  loginWithGoogle: (redirectTo?: string) => Promise<void>
+  syncSession: () => Promise<boolean>
+  logout: () => Promise<void>
   setUser: (user: User, token: string) => void
   checkAuth: () => void
 }
