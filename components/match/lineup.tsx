@@ -158,8 +158,7 @@ export function SquadList({ team, players, format }: { team: TeamSummary; player
       {players.length === 0 ? (
         <p className="p-5 text-sm text-muted-foreground">No players added yet.</p>
       ) : (
-        {/* Fixed-height, scrollable squad list so the card doesn't grow with the roster */}
-        <div className="h-[30rem] divide-y overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+        <div className="pretty-scroll h-[30rem] divide-y overflow-y-auto overscroll-contain">
           {GROUPS.map((g) => {
             const list = players.filter((p) => positionGroup(p.position) === g)
             if (!list.length) return null
