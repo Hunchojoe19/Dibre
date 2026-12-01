@@ -8,8 +8,8 @@ export function middleware(request: NextRequest) {
     request.headers.get("authorization")?.replace("Bearer ", "")
   const isAuthPage = request.nextUrl.pathname.startsWith("/login") || request.nextUrl.pathname.startsWith("/signup")
 
-  // Google sign-in lands here before we have stored a token
-  if (request.nextUrl.pathname.startsWith("/auth/callback")) {
+  // Sign-in landing pages (Google redirect, email link) run before we have stored a token
+  if (request.nextUrl.pathname.startsWith("/auth/")) {
     return NextResponse.next()
   }
   const isApiAuthRoute = request.nextUrl.pathname.startsWith("/api/auth")
