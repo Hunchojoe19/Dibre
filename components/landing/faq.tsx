@@ -4,6 +4,7 @@ import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Reveal, SectionLabel } from "./reveal"
+import { useStartHref } from "@/lib/dibre-api"
 
 const faqs: { tag: string; q: string; a: React.ReactNode }[] = [
   {
@@ -93,6 +94,7 @@ const faqs: { tag: string; q: string; a: React.ReactNode }[] = [
 ]
 
 export function FAQ() {
+  const startHref = useStartHref("/teams/create")
   return (
     <section id="faq" className="scroll-mt-24 bg-background py-24 md:py-32">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 md:px-6 lg:grid-cols-[1fr_1.4fr]">
@@ -115,7 +117,7 @@ export function FAQ() {
               <p className="font-display text-lg font-bold">Ready to kick off?</p>
               <p className="mt-1 text-sm text-muted-foreground">Set up your team in a couple of minutes and send your first challenge.</p>
               <Link
-                href="/signup"
+                href={startHref}
                 className="group mt-4 inline-flex items-center gap-2 rounded-xl bg-pitch-night px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-pitch-night/90 dark:bg-lime dark:text-pitch-night"
               >
                 Create your team
