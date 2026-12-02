@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useMotionValue, useScroll, useSpring, useTrans
 import { ArrowRight, CalendarClock, CheckCircle2, MapPin, PlayCircle } from "lucide-react"
 import { PitchLines } from "./pitch-lines"
 import { fadeUp, stagger } from "./reveal"
+import { useStartHref } from "@/lib/dibre-api"
 
 const words = ["challenge", "schedule", "play", "win"]
 
@@ -161,6 +162,7 @@ function MatchCard() {
 }
 
 export function HeroSection() {
+  const startHref = useStartHref("/teams/create")
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] })
   const y = useTransform(scrollYProgress, [0, 1], [0, 160])
@@ -199,7 +201,7 @@ export function HeroSection() {
 
           <motion.div variants={fadeUp} className="mt-10 flex flex-col gap-3 sm:flex-row">
             <Link
-              href="/signup"
+              href={startHref}
               className="group relative inline-flex h-14 items-center justify-center gap-2 overflow-hidden rounded-2xl bg-lime px-7 font-bold text-pitch-night shadow-[0_10px_40px_-10px_rgba(198,244,50,0.8)] transition-transform duration-300 hover:scale-[1.03]"
             >
               <span className="absolute inset-0 -translate-x-full bg-white/50 transition-transform duration-700 group-hover:translate-x-full" />
