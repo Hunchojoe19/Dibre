@@ -50,6 +50,13 @@
       "when": 1796211274112,
       "tag": "0006_grassroots",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796212985844,
+      "tag": "0007_contact_messages",
+      "breakpoints": true
     }
   ]
 }
