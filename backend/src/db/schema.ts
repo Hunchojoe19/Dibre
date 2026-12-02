@@ -352,3 +352,26 @@ export const contactRequest = sqliteTable(
   },
   (t) => [index("contact_talent_idx").on(t.talentUserId), index("contact_partner_idx").on(t.partnerId)],
 )
+
+// ---------------------------------------------------------------------------
+// Messages sent from the Contact page
+// ---------------------------------------------------------------------------
+
+export const CONTACT_TOPICS = ["general", "support", "partnership", "grassroots", "privacy", "press"] as const
+
+export const contactMessage = sqliteTable(
+  "contact_message",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    topic: text("topic", { enum: CONTACT_TOPICS }).notNull().default("general"),
+    message: text("message").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("new"), // new | read | replied
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("contact_message_created_idx").on(t.createdAt)],
+)
