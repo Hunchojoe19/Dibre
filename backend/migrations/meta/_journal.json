@@ -43,6 +43,13 @@
       "when": 1796141405997,
       "tag": "0005_firebase_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796211274112,
+      "tag": "0006_grassroots",
+      "breakpoints": true
     }
   ]
 }

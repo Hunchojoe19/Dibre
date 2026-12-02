@@ -5,6 +5,10 @@ DELETE FROM tournament WHERE id LIKE 'tr-%';
 DELETE FROM player WHERE team_id LIKE 't-%';
 DELETE FROM team_member WHERE team_id LIKE 't-%';
 DELETE FROM team WHERE id LIKE 't-%';
+DELETE FROM contact_request WHERE partner_id LIKE 'pa-%' OR talent_user_id LIKE 'u-%';
+DELETE FROM shortlist WHERE partner_id LIKE 'pa-%';
+DELETE FROM partner WHERE id LIKE 'pa-%';
+DELETE FROM talent_profile WHERE user_id LIKE 'u-tal%';
 -- Demo users. To sign in as them, create demo@dibre.local / rival@dibre.local in Firebase (Authentication → Users → Add user); the first sign-in links them.
 INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-demo','Ada Captain','demo@dibre.local',1,'organizer');
 INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-demo2','Rival Captain','rival@dibre.local',1,'organizer');
@@ -141,3 +145,16 @@ INSERT INTO match (id,home_team_id,away_team_id,status,awaiting_team_id,format,k
 INSERT INTO match_event (id,match_id,type,team_id,user_id) VALUES ('e-m-11-c','m-11','created','t-iku','u-demo2');
 INSERT INTO match (id,home_team_id,away_team_id,status,awaiting_team_id,format,kickoff_at,venue,home_score,away_score,created_by,started_at,completed_at,tournament_id) VALUES ('m-12','t-ybh','t-fef','completed',NULL,'11-a-side',(unixepoch()*1000)-10*86400000,'Yaba Tech Field','2','0','u-demo2',(unixepoch()*1000)-10*86400000,(unixepoch()*1000)-10*86400000+95*60000,'tr-sun');
 INSERT INTO match_event (id,match_id,type,team_id,user_id) VALUES ('e-m-12-c','m-12','created','t-ybh','u-demo2');
+INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-tal1','Tobi Adewale','tobi@dibre.local',1,'user');
+INSERT INTO talent_profile (user_id,display_name,position,secondary_position,strong_foot,height_cm,date_of_birth,city,bio,skills,visibility) VALUES ('u-tal1','Tobi Adewale','ST','LW','right',178,'2005-03-14','Surulere','Quick striker who loves running in behind. Top scorer in the Lagos Sunday League last season.','["Finishing", "Pace", "Dribbling"]','public');
+INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-tal2','Chinedu Okeke','chinedu@dibre.local',1,'user');
+INSERT INTO talent_profile (user_id,display_name,position,secondary_position,strong_foot,height_cm,date_of_birth,city,bio,skills,visibility) VALUES ('u-tal2','Chinedu Okeke','CM','AM','left',174,'2004-07-02','Yaba','Box-to-box midfielder with a big left foot. Captain of Yaba Hawks.','["Passing", "Vision", "Free kicks"]','public');
+INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-tal3','Musa Bello','musa@dibre.local',1,'user');
+INSERT INTO talent_profile (user_id,display_name,position,secondary_position,strong_foot,height_cm,date_of_birth,city,bio,skills,visibility) VALUES ('u-tal3','Musa Bello','GK',NULL,'right',188,'2006-01-20','Ikeja','Commanding keeper, strong in the air and quick off his line.','["Shot-stopping", "Heading"]','public');
+INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-tal4','Ade Kolawole','ade@dibre.local',1,'user');
+INSERT INTO talent_profile (user_id,display_name,position,secondary_position,strong_foot,height_cm,date_of_birth,city,bio,skills,visibility) VALUES ('u-tal4','Ade Kolawole','RW','ST','both',171,'2003-11-09','Lekki','Tricky winger, beats players 1v1 and delivers early crosses.','["Dribbling", "Crossing", "Pace"]','public');
+INSERT OR IGNORE INTO user (id,name,email,email_verified,role) VALUES ('u-tal5','Ifeanyi Nwosu','ifeanyi@dibre.local',1,'user');
+INSERT INTO talent_profile (user_id,display_name,position,secondary_position,strong_foot,height_cm,date_of_birth,city,bio,skills,visibility) VALUES ('u-tal5','Ifeanyi Nwosu','CB','DM','right',186,'2004-05-27','Festac','Calm centre-back, wins his duels and plays out from the back.','["Tackling", "Heading", "1v1 defending"]','public');
+INSERT INTO partner (id,owner_id,name,type,city,website,about,status,verified_at) VALUES ('pa-lta','u-demo2','Lagos Talent Academy','academy','Lagos','https://example.com','Developing the next generation of Lagos footballers.','verified',(unixepoch()*1000));
+INSERT INTO shortlist (partner_id,talent_user_id,note) VALUES ('pa-lta','u-tal1','Sharp finisher — invite to trial'),('pa-lta','u-tal3','Tall keeper, watch again');
+INSERT INTO contact_request (id,partner_id,talent_user_id,message,status) VALUES ('cr-1','pa-lta','u-tal1','Hi Tobi, we liked your finishing clips and would like to invite you to an open trial at our academy next month.','pending');
