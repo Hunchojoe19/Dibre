@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { RequireAuth } from "@/components/auth/require-auth"
+import { AuthLoading, RequireAuth } from "@/components/auth/require-auth"
+import { GrassrootsPanel } from "@/components/grassroots/grassroots-panel"
+import { PartnerDashboard } from "@/components/grassroots/partner-dashboard"
+import { useAccounts } from "@/lib/account"
 import { motion } from "framer-motion"
 import { differenceInSeconds, format } from "date-fns"
 import { ArrowRight, Bell, CalendarClock, MapPin, Plus, Shield, Swords, Target, Trophy, UserPlus } from "lucide-react"
@@ -303,6 +306,7 @@ function Dashboard() {
           </div>
 
           <div className="space-y-6">
+            <GrassrootsPanel />
             <Panel title="My teams" action={<Link href="/teams/create" className="inline-flex items-center gap-1 text-sm font-semibold text-turf hover:underline"><Plus className="h-4 w-4" />New</Link>}>
               <div className="space-y-2">
                 {mine.loading && <div className="h-16 animate-pulse rounded-2xl bg-muted" />}
@@ -360,10 +364,18 @@ function Dashboard() {
   )
 }
 
+/** Personal dashboard, or the partner dashboard when acting as a partner account. */
+function DashboardForAccount() {
+  const { active, activePartner, loading } = useAccounts()
+  if (activePartner) return <PartnerDashboard partner={activePartner} />
+  if (active.kind === "partner" && loading) return <AuthLoading />
+  return <Dashboard />
+}
+
 export default function DashboardPage() {
   return (
     <RequireAuth>
-      <Dashboard />
+      <DashboardForAccount />
     </RequireAuth>
   )
 }
