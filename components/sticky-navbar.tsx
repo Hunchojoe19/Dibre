@@ -4,9 +4,11 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion"
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Shield, X } from "lucide-react"
+import { Check, ChevronDown, LayoutDashboard, LogOut, Menu, Plus, Search, Shield, Video, X } from "lucide-react"
 import { DibreLogo } from "@/components/brand/logo"
 import { useAuthStore } from "@/lib/auth-store"
+import { type ActiveAccount, useAccounts } from "@/lib/account"
+import { PARTNER_TYPE_LABEL } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 
 type NavItem = { title: string; href: string; section?: string }
@@ -18,6 +20,13 @@ const landingItems: NavItem[] = [
   { title: "Tournaments", href: "/tournaments" },
   { title: "Grassroots", href: "/grassroots" },
   { title: "FAQ", href: "/#faq", section: "faq" },
+]
+
+const partnerItems: NavItem[] = [
+  { title: "Dashboard", href: "/dashboard" },
+  { title: "Discover talent", href: "/grassroots/talent" },
+  { title: "Matches", href: "/matches" },
+  { title: "Tournaments", href: "/tournaments" },
 ]
 
 const appItems: NavItem[] = [
@@ -53,31 +62,50 @@ function useActiveSection(ids: string[], enabled: boolean) {
   return active
 }
 
-function UserMenu() {
-  const { user, logout } = useAuthStore()
-  const router = useRouter()
-  const [open, setOpen] = useState(false)
-  if (!user) return null
-  const initials = user.name
+const initialsOf = (name: string) =>
+  name
     .split(" ")
     .map((w) => w[0])
     .join("")
     .slice(0, 2)
     .toUpperCase()
+
+function UserMenu() {
+  const { user, logout } = useAuthStore()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const { partners, activePartner, switchTo } = useAccounts()
+  if (!user) return null
+
+  const go = (href: string) => {
+    setOpen(false)
+    router.push(href)
+  }
+  const switchAccount = (a: ActiveAccount) => {
+    switchTo(a)
+    go("/dashboard")
+  }
+
   return (
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         className="flex items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1 pl-1 pr-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+        aria-label="Account menu"
       >
-        {user.image ? (
+        {activePartner ? (
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-500 text-xs font-extrabold text-white">{initialsOf(activePartner.name)}</span>
+        ) : user.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={user.image} alt="" className="h-8 w-8 rounded-full object-cover" />
         ) : (
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-xs font-extrabold text-pitch-night">{initials}</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-xs font-extrabold text-pitch-night">{initialsOf(user.name)}</span>
         )}
-        <span className="hidden max-w-[120px] truncate lg:inline">{user.name.split(" ")[0]}</span>
+        <span className="hidden max-w-[140px] flex-col items-start leading-tight lg:flex">
+          <span className="max-w-[140px] truncate">{activePartner ? activePartner.name : user.name.split(" ")[0]}</span>
+          {activePartner && <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300">Partner</span>}
+        </span>
         <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
       </button>
       <AnimatePresence>
@@ -87,20 +115,72 @@ function UserMenu() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.97 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-white/10 bg-pitch-night/95 p-1.5 text-sm text-white shadow-2xl backdrop-blur-xl"
+            className="absolute right-0 mt-2 w-72 overflow-hidden rounded-2xl border border-white/10 bg-pitch-night/95 p-1.5 text-sm text-white shadow-2xl backdrop-blur-xl"
           >
-            <div className="px-3 py-2">
-              <p className="truncate font-semibold">{user.name}</p>
-              <p className="truncate text-xs text-white/50">{user.email}</p>
-            </div>
-            <Link href="/dashboard" className="flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-white/10">
+            <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">Your accounts</p>
+            {/* personal */}
+            <button
+              onMouseDown={() => switchAccount({ kind: "personal" })}
+              className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white/10", !activePartner && "bg-white/[0.07]")}
+            >
+              {user.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={user.image} alt="" className="h-8 w-8 rounded-full object-cover" />
+              ) : (
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lime text-xs font-extrabold text-pitch-night">{initialsOf(user.name)}</span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{user.name}</span>
+                <span className="block truncate text-xs text-white/50">Personal · {user.email}</span>
+              </span>
+              {!activePartner && <Check className="h-4 w-4 text-lime" />}
+            </button>
+            {/* partners */}
+            {partners.map((p) => (
+              <button
+                key={p.id}
+                onMouseDown={() => switchAccount({ kind: "partner", partnerId: p.id })}
+                className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-white/10", activePartner?.id === p.id && "bg-white/[0.07]")}
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-500 text-xs font-extrabold">{initialsOf(p.name)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{p.name}</span>
+                  <span className="block truncate text-xs text-white/50">
+                    Partner · {PARTNER_TYPE_LABEL[p.type]}
+                    {p.status !== "verified" && <span className="text-amber-300"> · {p.status === "pending" ? "awaiting verification" : "not approved"}</span>}
+                  </span>
+                </span>
+                {activePartner?.id === p.id && <Check className="h-4 w-4 text-lime" />}
+              </button>
+            ))}
+            <button onMouseDown={() => go("/partners/new")} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-white/70 hover:bg-white/10 hover:text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-white/30">
+                <Plus className="h-4 w-4" />
+              </span>
+              Add a partner account
+            </button>
+
+            <div className="my-1.5 h-px bg-white/10" />
+            <button onMouseDown={() => go("/dashboard")} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-white/10">
               <LayoutDashboard className="h-4 w-4 text-lime" /> Dashboard
-            </Link>
-            <Link href="/teams?mine=1" className="flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-white/10">
-              <Shield className="h-4 w-4 text-lime" /> My teams
-            </Link>
+            </button>
+            {activePartner ? (
+              <button onMouseDown={() => go("/grassroots/talent")} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-white/10">
+                <Search className="h-4 w-4 text-lime" /> Discover talent
+              </button>
+            ) : (
+              <>
+                <button onMouseDown={() => go("/grassroots/profile")} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-white/10">
+                  <Video className="h-4 w-4 text-lime" /> My talent profile
+                </button>
+                <button onMouseDown={() => go("/teams?mine=1")} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-white/10">
+                  <Shield className="h-4 w-4 text-lime" /> My teams
+                </button>
+              </>
+            )}
             <button
               onMouseDown={async () => {
+                switchTo({ kind: "personal" })
                 await logout()
                 router.push("/")
               }}
@@ -129,7 +209,14 @@ export function StickyNavbar() {
   const authed = mounted && isAuthenticated
   // Until Firebase answers we don't know if a signed-out visitor is really signed out
   const known = mounted && (isAuthenticated || authChecked)
-  const items = onLanding ? landingItems : authed ? appItems : appItems.filter((i) => i.href !== "/dashboard")
+  const { isPartner } = useAccounts()
+  const items = onLanding
+    ? landingItems
+    : authed
+      ? isPartner
+        ? partnerItems
+        : appItems
+      : appItems.filter((i) => i.href !== "/dashboard")
   const section = useActiveSection(
     landingItems.filter((i) => i.section).map((i) => i.section!),
     onLanding,
