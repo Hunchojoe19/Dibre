@@ -54,7 +54,7 @@ function LoginForm() {
       footer={
         <>
           New to Dibre?{" "}
-          <Link href="/signup" className="font-semibold text-foreground underline-offset-4 hover:underline">
+          <Link href={params.get("next") ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="font-semibold text-foreground underline-offset-4 hover:underline">
             Create an account
           </Link>
         </>
