@@ -1,8 +1,8 @@
 "use client"
 
 import type React from "react"
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Check, Eye, EyeOff, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -14,8 +14,11 @@ import { useAuthStore } from "@/lib/auth-store"
 import { useSignedIn } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 
-export default function SignupPage() {
+function SignupForm() {
   const router = useRouter()
+  const params = useSearchParams()
+  const nextParam = params.get("next")
+  const next = nextParam && nextParam.startsWith("/") ? nextParam : "/dashboard"
   const { register, loginWithGoogle, isLoading, isAuthenticated, authChecked, error } = useAuthStore()
   const { signedIn: signedInNow } = useSignedIn()
   const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" })
@@ -26,8 +29,8 @@ export default function SignupPage() {
 
   useEffect(() => {
     // Only skip the form when Firebase has confirmed a real session
-    if (authChecked && isAuthenticated) router.replace("/dashboard")
-  }, [authChecked, isAuthenticated, router])
+    if (authChecked && isAuthenticated) router.replace(next)
+  }, [authChecked, isAuthenticated, router, next])
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
 
@@ -42,12 +45,12 @@ export default function SignupPage() {
     setLocalError(null)
     if (form.password !== form.confirmPassword) return setLocalError("Passwords do not match")
     if (form.password.length < 8) return setLocalError("Password must be at least 8 characters")
-    if (await register(form.email, form.password, form.name)) router.push("/dashboard")
+    if (await register(form.email, form.password, form.name)) router.push(next)
   }
 
   const onGoogle = async () => {
     setGoogleLoading(true)
-    await loginWithGoogle("/dashboard")
+    await loginWithGoogle(next)
     setGoogleLoading(false)
   }
 
@@ -61,7 +64,7 @@ export default function SignupPage() {
       footer={
         <>
           Already on Dibre?{" "}
-          <Link href="/login" className="font-semibold text-foreground underline-offset-4 hover:underline">
+          <Link href={nextParam ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="font-semibold text-foreground underline-offset-4 hover:underline">
             Sign in
           </Link>
         </>
@@ -71,7 +74,7 @@ export default function SignupPage() {
       <OrDivider />
       <MethodToggle value={method} onChange={(m) => (setMethod(m), useAuthStore.setState({ error: null }))} />
       {method === "link" ? (
-        <EmailLinkForm mode="signup" next={"/dashboard"} initialEmail={form.email} />
+        <EmailLinkForm mode="signup" next={next} initialEmail={form.email} />
       ) : (
       <form onSubmit={onSubmit} className="space-y-4">
         <FormError message={localError || error} />
@@ -151,5 +154,13 @@ export default function SignupPage() {
       </form>
       )}
     </AuthShell>
+  )
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense>
+      <SignupForm />
+    </Suspense>
   )
 }
