@@ -4,8 +4,10 @@ import Link from "next/link"
 import { motion } from "framer-motion"
 import { ArrowRight } from "lucide-react"
 import { DibreMark } from "@/components/brand/logo"
+import { useStartHref } from "@/lib/dibre-api"
 
 export function CTA() {
+  const startHref = useStartHref("/dashboard")
   return (
     <section className="bg-background px-4 pb-24 md:px-6">
       <motion.div
@@ -34,7 +36,7 @@ export function CTA() {
           </p>
           <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
-              href="/signup"
+              href={startHref}
               className="group inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-lime px-8 font-bold text-pitch-night transition-transform duration-300 hover:scale-[1.04]"
             >
               Get started free
