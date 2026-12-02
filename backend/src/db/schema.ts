@@ -225,3 +225,130 @@ export const tournamentTeam = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.tournamentId, t.teamId] }), index("tournament_team_team_idx").on(t.teamId)],
 )
+
+// ---------------------------------------------------------------------------
+// Grassroots: talent marketplace (players showcase skills, partners scout)
+// ---------------------------------------------------------------------------
+
+export const TALENT_VISIBILITY = ["public", "partners", "hidden"] as const
+export const STRONG_FOOT = ["left", "right", "both"] as const
+export const SKILL_TAGS = [
+  "Dribbling",
+  "Finishing",
+  "Passing",
+  "Shot-stopping",
+  "Crossing",
+  "Pace",
+  "Tackling",
+  "Heading",
+  "Free kicks",
+  "First touch",
+  "Vision",
+  "1v1 defending",
+] as const
+
+/** A player's talent profile (one per user). */
+export const talentProfile = sqliteTable(
+  "talent_profile",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    displayName: text("display_name").notNull(),
+    position: text("position", { enum: POSITIONS }).notNull(),
+    secondaryPosition: text("secondary_position", { enum: POSITIONS }),
+    strongFoot: text("strong_foot", { enum: STRONG_FOOT }).notNull().default("right"),
+    heightCm: integer("height_cm"),
+    dateOfBirth: text("date_of_birth").notNull(), // YYYY-MM-DD
+    city: text("city"),
+    bio: text("bio"),
+    skills: text("skills", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    visibility: text("visibility", { enum: TALENT_VISIBILITY }).notNull().default("public"),
+    ...timestamps,
+  },
+  (t) => [index("talent_position_idx").on(t.position), index("talent_city_idx").on(t.city)],
+)
+
+/** Skill video clips uploaded by a player (stored in R2). */
+export const talentClip = sqliteTable(
+  "talent_clip",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => talentProfile.userId, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    skill: text("skill").notNull(),
+    videoUrl: text("video_url").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    views: integer("views").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("talent_clip_user_idx").on(t.userId)],
+)
+
+export const PARTNER_TYPES = ["club", "academy", "scout", "agency", "brand"] as const
+export const PARTNER_STATUSES = ["pending", "verified", "rejected"] as const
+
+/** A partner account (club, academy, scout, agency, brand) owned by a Dibre user. */
+export const partner = sqliteTable(
+  "partner",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: PARTNER_TYPES }).notNull(),
+    city: text("city"),
+    website: text("website"),
+    about: text("about"),
+    status: text("status", { enum: PARTNER_STATUSES }).notNull().default("pending"),
+    verifiedAt: integer("verified_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [index("partner_owner_idx").on(t.ownerId)],
+)
+
+export const shortlist = sqliteTable(
+  "shortlist",
+  {
+    partnerId: text("partner_id")
+      .notNull()
+      .references(() => partner.id, { onDelete: "cascade" }),
+    talentUserId: text("talent_user_id")
+      .notNull()
+      .references(() => talentProfile.userId, { onDelete: "cascade" }),
+    note: text("note"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [primaryKey({ columns: [t.partnerId, t.talentUserId] }), index("shortlist_talent_idx").on(t.talentUserId)],
+)
+
+export const CONTACT_STATUSES = ["pending", "accepted", "declined"] as const
+
+/** A partner asking to get in touch with a player. The player decides. */
+export const contactRequest = sqliteTable(
+  "contact_request",
+  {
+    id: text("id").primaryKey(),
+    partnerId: text("partner_id")
+      .notNull()
+      .references(() => partner.id, { onDelete: "cascade" }),
+    talentUserId: text("talent_user_id")
+      .notNull()
+      .references(() => talentProfile.userId, { onDelete: "cascade" }),
+    message: text("message").notNull(),
+    status: text("status", { enum: CONTACT_STATUSES }).notNull().default("pending"),
+    respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [index("contact_talent_idx").on(t.talentUserId), index("contact_partner_idx").on(t.partnerId)],
+)
