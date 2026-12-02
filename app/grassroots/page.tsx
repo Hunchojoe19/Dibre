@@ -26,7 +26,7 @@ import { PitchLines } from "@/components/landing/pitch-lines"
 import { fadeUp, Reveal, SectionLabel, stagger } from "@/components/landing/reveal"
 import { TalentDeck } from "@/components/grassroots/talent-cards"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { useSignedIn } from "@/lib/dibre-api"
+import { useStartHref } from "@/lib/dibre-api"
 import { cn } from "@/lib/utils"
 
 const SKILLS = ["Dribbling", "Finishing", "Passing range", "Shot-stopping", "Crossing", "Pace", "Tackling", "Heading", "Free kicks", "Vision", "1v1 defending", "First touch"]
@@ -140,8 +140,8 @@ const faqs = [
 ]
 
 export default function GrassrootsPage() {
-  const { signedIn } = useSignedIn()
-  const playerHref = signedIn ? "/dashboard" : "/signup?intent=player"
+  const playerHref = useStartHref("/grassroots/profile")
+  const partnerHref = useStartHref("/partners/new")
 
   return (
     <AppPage>
@@ -179,7 +179,7 @@ export default function GrassrootsPage() {
                 <span className="relative">Showcase your talent</span>
               </Link>
               <Link
-                href="#scouts"
+                href="/grassroots/talent"
                 className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl border border-white/15 px-7 font-semibold transition-colors hover:bg-white/5"
               >
                 <Search className="h-5 w-5 text-lime" /> I&apos;m scouting talent
@@ -243,8 +243,8 @@ export default function GrassrootsPage() {
                 { icon: Users, text: "Watch clips side by side with each player's match history" },
                 { icon: MessageSquareLock, text: "Request contact through Dibre: no cold calls, no spam" },
               ]}
-              cta="Become a partner"
-              href="#partners"
+              cta="Create a partner account"
+              href={partnerHref}
             />
           </div>
         </div>
@@ -347,11 +347,11 @@ export default function GrassrootsPage() {
                 Get early access to Grassroots talent search, shortlists and contact requests, plus the match data behind every player.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link href="/signup?intent=partner" className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-lime px-7 font-bold text-pitch-night transition-transform hover:scale-[1.03]">
+                <Link href={partnerHref} className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl bg-lime px-7 font-bold text-pitch-night transition-transform hover:scale-[1.03]">
                   <Handshake className="h-5 w-5" /> Apply as a partner
                 </Link>
-                <Link href="#how-it-works" className="inline-flex h-14 items-center justify-center rounded-2xl border border-white/15 px-7 font-semibold hover:bg-white/5">
-                  How it works
+                <Link href="/grassroots/talent" className="inline-flex h-14 items-center justify-center rounded-2xl border border-white/15 px-7 font-semibold hover:bg-white/5">
+                  Browse talent
                 </Link>
               </div>
             </div>
