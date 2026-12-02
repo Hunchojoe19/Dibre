@@ -10,6 +10,7 @@ import { user } from "./db/schema"
 import { getDb } from "./lib/db"
 import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
+import { contact } from "./routes/contact"
 import { grassroots } from "./routes/grassroots"
 import { matches } from "./routes/matches"
 import { media } from "./routes/media"
@@ -57,6 +58,7 @@ app.route("/teams", teams)
 app.route("/matches", matches)
 app.route("/tournaments", tournaments)
 app.route("/grassroots", grassroots)
+app.route("/contact", contact)
 
 app.notFound((c) => c.json({ error: "Not found" }, 404))
 app.onError((err, c) => {
