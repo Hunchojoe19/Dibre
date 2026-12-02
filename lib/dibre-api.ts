@@ -290,3 +290,132 @@ export async function uploadFile<T>(path: string, file: Blob, filename = "upload
 
 export const uploadTeamLogo = (teamId: string, blob: Blob) =>
   uploadFile<{ data: { logoUrl: string } }>(`/teams/${teamId}/logo`, blob, `logo.${blob.type.split("/")[1] ?? "png"}`)
+
+// ---------------------------------------------------------------------------
+// Grassroots (talent marketplace)
+// ---------------------------------------------------------------------------
+
+export const SKILL_TAGS = ["Dribbling", "Finishing", "Passing", "Shot-stopping", "Crossing", "Pace", "Tackling", "Heading", "Free kicks", "First touch", "Vision", "1v1 defending"] as const
+
+export interface TalentClip {
+  id: string
+  userId: string
+  title: string
+  skill: string
+  videoUrl: string
+  contentType: string
+  sizeBytes: number
+  views: number
+  createdAt: string
+}
+
+export interface TalentProfile {
+  userId: string
+  displayName: string
+  position: string
+  secondaryPosition: string | null
+  strongFoot: "left" | "right" | "both"
+  heightCm: number | null
+  dateOfBirth?: string
+  age: number
+  city: string | null
+  bio: string | null
+  skills: string[]
+  visibility: "public" | "partners" | "hidden"
+  clips: TalentClip[]
+  clipCount: number
+  shortlisted?: boolean
+  updatedAt: string
+}
+
+export interface Partner {
+  id: string
+  ownerId: string
+  name: string
+  type: "club" | "academy" | "scout" | "agency" | "brand"
+  city: string | null
+  website: string | null
+  about: string | null
+  status: "pending" | "verified" | "rejected"
+  createdAt: string
+}
+
+export interface ContactRequest {
+  id: string
+  partnerId: string
+  talentUserId: string
+  message: string
+  status: "pending" | "accepted" | "declined"
+  createdAt: string
+  respondedAt: string | null
+}
+
+export interface MyGrassroots {
+  profile: TalentProfile | null
+  stats: { shortlistedBy: number; views: number; pendingRequests: number }
+  requests: (ContactRequest & { partner: Pick<Partner, "id" | "name" | "type" | "city" | "status"> })[]
+  partners: Partner[]
+  minAge: number
+}
+
+export interface TalentDetail extends TalentProfile {
+  teams: (TeamSummary & { role: string })[]
+  shortlistedBy: number
+  isMe: boolean
+  relation: {
+    partnerId: string
+    partnerStatus: Partner["status"]
+    shortlisted: boolean
+    note: string | null
+    request: { id: string; status: ContactRequest["status"]; createdAt: string } | null
+    email: string | null
+  } | null
+}
+
+export interface PartnerDetail extends Partner {
+  shortlist: { note: string | null; addedAt: string; talent: TalentProfile }[]
+  requests: (ContactRequest & { talent: TalentProfile; email: string | null })[]
+}
+
+export const PARTNER_TYPE_LABEL: Record<Partner["type"], string> = {
+  club: "Club",
+  academy: "Academy",
+  scout: "Scout",
+  agency: "Agency",
+  brand: "Brand",
+}
+
+export const put = <T,>(path: string, body?: unknown) => api<T>(path, { method: "PUT", body: JSON.stringify(body ?? {}) })
+
+/**
+ * Upload with progress (fetch can't report upload progress). Used for skill clips.
+ */
+export async function uploadWithProgress<T>(path: string, form: FormData, onProgress: (pct: number) => void): Promise<T> {
+  const token = await getIdToken()
+  if (!apiConfigured()) throw new ApiError(API_MISSING_MESSAGE, 0, true)
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", `${apiUrl()}${path}`)
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`)
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100))
+    xhr.onload = () => {
+      let body: { error?: string } = {}
+      try {
+        body = JSON.parse(xhr.responseText)
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T)
+      else reject(new ApiError(body.error || `Upload failed (${xhr.status})`, xhr.status))
+    }
+    xhr.onerror = () => reject(new ApiError(`Can't reach the Dibre API at ${apiUrl()}`, 0, true))
+    xhr.send(form)
+  })
+}
+
+/**
+ * Where a "get started"-style button should go: straight to `target` when signed
+ * in, otherwise to sign-up, then on to `target` afterwards.
+ */
+export function useStartHref(target = "/dashboard") {
+  const { signedIn } = useSignedIn()
+  return signedIn ? target : `/signup?next=${encodeURIComponent(target)}`
+}
