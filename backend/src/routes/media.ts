@@ -40,16 +40,52 @@ export const media = new Hono<AppEnv>()
 media.get("/*", async (c) => {
   const key = decodeURIComponent(c.req.path.replace(/^\/media\//, ""))
   if (!key || key.includes("..")) return c.json({ error: "Not found" }, 404)
-  const obj = await c.env.MEDIA.get(key)
+
+  // Videos need byte ranges (seeking, and Safari won't play without them)
+  const range = parseRange(c.req.header("range"))
+  const obj = await c.env.MEDIA.get(key, range ? { range } : undefined)
   if (!obj) return c.json({ error: "Not found" }, 404)
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'",
-      "Cross-Origin-Resource-Policy": "cross-origin",
-      ETag: obj.httpEtag,
-    },
-  })
+
+  const headers: Record<string, string> = {
+    "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Accept-Ranges": "bytes",
+    ETag: obj.httpEtag,
+  }
+  if (range && "range" in obj && obj.range) {
+    const r = obj.range as { offset?: number; length?: number; suffix?: number }
+    const start = r.suffix != null ? obj.size - r.suffix : (r.offset ?? 0)
+    const length = r.suffix != null ? r.suffix : (r.length ?? obj.size - start)
+    headers["Content-Range"] = `bytes ${start}-${start + length - 1}/${obj.size}`
+    headers["Content-Length"] = String(length)
+    return new Response(obj.body, { status: 206, headers })
+  }
+  headers["Content-Length"] = String(obj.size)
+  return new Response(obj.body, { headers })
 })
+
+/** Parse a single "bytes=start-end" Range header into an R2 range. */
+function parseRange(h?: string): R2Range | undefined {
+  const m = h?.match(/^bytes=(\d*)-(\d*)$/)
+  if (!m) return undefined
+  const [, a, b] = m
+  if (a === "" && b) return { suffix: Number(b) }
+  if (a !== "" && b) return { offset: Number(a), length: Number(b) - Number(a) + 1 }
+  if (a !== "") return { offset: Number(a) }
+  return undefined
+}
+
+/** Allowed skill-clip uploads. */
+export const CLIP_MAX_BYTES = 60 * 1024 * 1024
+export const CLIP_TYPES: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" }
+
+/** Light check that the bytes really are a video container (MP4/MOV or WebM). */
+export function sniffVideo(bytes: Uint8Array): string | null {
+  const s = (o: number, n: number) => String.fromCharCode(...bytes.slice(o, o + n))
+  if (s(4, 4) === "ftyp") return s(8, 2) === "qt" ? "video/quicktime" : "video/mp4"
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return "video/webm"
+  return null
+}
