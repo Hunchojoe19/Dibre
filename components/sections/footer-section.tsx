@@ -5,7 +5,15 @@ import { DibreLogo } from "@/components/brand/logo"
 
 const columns = [
   { title: "Product", links: [["How it works", "/#how-it-works"], ["Features", "/#features"], ["Matches", "/matches"], ["Tournaments", "/tournaments"]] },
-  { title: "Account", links: [["Sign up", "/signup"], ["Log in", "/login"], ["Dashboard", "/dashboard"]] },
+  {
+    title: "Grassroots",
+    links: [
+      ["Talent marketplace", "/grassroots"],
+      ["Showcase your skills", "/grassroots#players"],
+      ["Scout players", "/grassroots#scouts"],
+      ["Partner with us", "/grassroots#partners"],
+    ],
+  },
   { title: "Company", links: [["About", "/about"], ["Contact", "/contact"], ["Privacy", "/privacy"], ["Terms", "/terms"]] },
 ]
 
