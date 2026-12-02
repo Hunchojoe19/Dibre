@@ -16,6 +16,7 @@ const landingItems: NavItem[] = [
   { title: "Features", href: "/#features", section: "features" },
   { title: "Matches", href: "/matches" },
   { title: "Tournaments", href: "/tournaments" },
+  { title: "Grassroots", href: "/grassroots" },
   { title: "FAQ", href: "/#faq", section: "faq" },
 ]
 
@@ -24,6 +25,7 @@ const appItems: NavItem[] = [
   { title: "Matches", href: "/matches" },
   { title: "Tournaments", href: "/tournaments" },
   { title: "Teams", href: "/teams" },
+  { title: "Grassroots", href: "/grassroots" },
 ]
 
 /** Which landing-page section is currently in view. */
