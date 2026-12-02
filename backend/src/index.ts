@@ -10,6 +10,7 @@ import { user } from "./db/schema"
 import { getDb } from "./lib/db"
 import type { AppEnv } from "./env"
 import { loadSession, requireUser } from "./lib/session"
+import { grassroots } from "./routes/grassroots"
 import { matches } from "./routes/matches"
 import { media } from "./routes/media"
 import { teams } from "./routes/teams"
@@ -55,6 +56,7 @@ app.patch("/me", requireUser, zValidator("json", z.object({ name: z.string().tri
 app.route("/teams", teams)
 app.route("/matches", matches)
 app.route("/tournaments", tournaments)
+app.route("/grassroots", grassroots)
 
 app.notFound((c) => c.json({ error: "Not found" }, 404))
 app.onError((err, c) => {
